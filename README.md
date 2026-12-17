@@ -34,7 +34,9 @@
 - [开发与贡献](CONTRIBUTING.md) · [版本策略](VERSIONING.md) · [中文更新日志](CHANGELOG.zh-CN.md)
 - [P0–P3 审查报告](docs/AUDIT.md) · [本地化清单与验证记录](docs/LOCALIZATION.md)
 
-使用 JDK 25 和仓库自带的 Gradle Wrapper：
+推荐使用 [GitHub Actions → CI](https://github.com/GoldenCarrotMCS/Minemories/actions/workflows/ci.yml) 云端构建，无需本地安装 JDK。推送到 `main` 或提交 PR 时自动运行，也可在该页面选择 **Run workflow** 手动构建。成功后在运行详情的 **Artifacts** 下载 `minemories-<提交 SHA>`，内含四个 JAR 和资源包 ZIP。详见[云端构建说明](CONTRIBUTING.md#云端构建)。
+
+如需在本地复现，可使用 JDK 25 和仓库自带的 Gradle Wrapper：
 
 ```bash
 ./gradlew clean test release

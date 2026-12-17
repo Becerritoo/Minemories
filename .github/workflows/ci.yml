@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,9 +19,31 @@ jobs:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew clean test release
-      - uses: actions/upload-artifact@v7
+      - name: 测试并构建四个平台和资源包
+        run: ./gradlew clean test release --stacktrace
+
+      - name: 检查发行文件是否齐全
+        shell: bash
+        run: |
+          version=$(sed -n 's/^minemories_version=//p' gradle.properties)
+          for platform in paper fabric forge neoforge; do
+            file="build/release/minemories-${platform}-${version}.jar"
+            test -s "$file" || { echo "::error::文件缺失或为空：$file"; exit 1; }
+          done
+          pack="build/release/minemories-resource-pack-${version}.zip"
+          test -s "$pack" || { echo "::error::文件缺失或为空：$pack"; exit 1; }
+
+      - name: 上传插件、模组和资源包
+        uses: actions/upload-artifact@v7
         with:
           name: minemories-${{ github.sha }}
           path: build/release/*
           if-no-files-found: error
+
+      - name: 构建失败时保留已有的测试报告
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ github.sha }}
+          path: '*/build/reports/tests/'
+          if-no-files-found: ignore

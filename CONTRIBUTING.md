@@ -2,7 +2,14 @@
 
 感谢你参与 Minemories。普通构建无需发布令牌、Discord 服务或正在运行的游戏服务器。首次构建需要联网下载 Gradle、插件、游戏依赖和测试库。
 
-## 从 Fork 开始
+## 云端构建
+
+1. 首次使用 Fork 时，在仓库的 **Actions** 页面按提示启用工作流。普通 CI 只读仓库，不需要配置发布令牌。
+2. 推送到 `main`、创建或更新 PR 会触发 `CI`。也可打开 [CI 工作流](https://github.com/GoldenCarrotMCS/Minemories/actions/workflows/ci.yml)，选择 **Run workflow** 和待构建分支。手动触发要求工作流已经合入默认分支，且操作者有写入权限。
+3. GitHub 托管的 Ubuntu 运行器使用 Temurin 25 和仓库自带 Wrapper 运行完整测试及打包。成功后打开该次运行，在 **Artifacts** 下载 `minemories-<提交 SHA>`，解压后按平台选用。此操作不会创建 GitHub Release，也不会发布到 Modrinth 或 Hangar。
+4. 若失败，在 `build` 作业中查看失败步骤及异常堆栈。若测试已生成 HTML 报告，下载 `test-reports-<提交 SHA>`；依赖下载或配置阶段失败可能没有报告。
+
+## 从 Fork 开始（本地可选）
 
 准备 Git 与 **JDK 25**，确认 `java -version` 和 `javac -version` 一致。仓库包含 Gradle 9.6.0 Wrapper，无需另装 Gradle。下例使用 POSIX shell；Windows 可使用 Git Bash 或 WSL，仓库未附 `gradlew.bat`。
 

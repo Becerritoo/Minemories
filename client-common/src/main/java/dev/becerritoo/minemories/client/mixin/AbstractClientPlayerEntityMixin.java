@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+/** 第一人称使用相机时抵消望远镜的视野缩放。 */
 @Mixin(AbstractClientPlayer.class)
 abstract class AbstractClientPlayerEntityMixin {
     @Inject(method = "getFieldOfViewModifier", at = @At("RETURN"), cancellable = true)

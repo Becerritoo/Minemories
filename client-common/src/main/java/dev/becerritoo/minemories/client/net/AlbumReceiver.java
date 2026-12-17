@@ -7,6 +7,7 @@ import java.io.IOException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+/** 重组旧版相册分片；当前 Paper 以地图交付照片，保留此入口用于兼容。 */
 final class AlbumReceiver {
     private static Transfer transfer;
 

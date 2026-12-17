@@ -1,12 +1,12 @@
-# Minemories protocol 6
+# Minemories 二进制协议 6
 
-**English** | [Español](PROTOCOL.es.md)
+**简体中文** | [English](PROTOCOL.en.md) | [Español](PROTOCOL.es.md) · [架构与时序](ARCHITECTURE.md)
 
-Plugin-message channel: `minemories:control`.
+插件消息通道为 `minemories:control`。以 `common` 中的 `Protocol` 为准，三个客户端加载器使用相同的业务消息。所有整数采用网络字节序（大端），`bool` 占 1 字节，`f32` 为单精度浮点。`string` 是 `i32` 字节数加 UTF-8 内容，单串最长 16 KiB；完整消息最多 32 KiB。字节数组中的每个地图像素是色板索引，不是 RGB 三元组。
 
-All integers use network byte order. Strings are encoded as `int32 length` followed by UTF-8, with a maximum of 16 KiB. No plugin message exceeds 32 KiB.
+## 1 · 申请上传票据（客户端 → Paper）
 
-## Ticket request (client → Paper)
+`encodeRequest` 用于普通截图。短格式不带拍摄令牌，默认请求发布到 Discord，是否接受取决于服务器配置。
 
 ```text
 u8 protocolVersion = 6
@@ -14,7 +14,7 @@ u8 opcode = 1
 i64 requestId
 ```
 
-Extended form for a physical camera:
+`encodeCameraRequest` 用于实体相机。`captureToken` 来自消息 6，`publishToDiscord` 区分服务器发布与只提交打印。两种形式都由 `decodeRequest` 读取。
 
 ```text
 u8 protocolVersion = 6
@@ -24,9 +24,9 @@ string captureToken
 bool publishToDiscord
 ```
 
-The short form remains available for captures that do not use a physical camera.
+## 2 · 授权响应（Paper → 客户端）
 
-## Authorization response (Paper → client)
+`encodeResponse` / `decodeResponse`。用 `requestId` 对应请求。拒绝时消息在 `message` 后结束；允许时 `token` 是上传票据，不是拍摄令牌。过期时间为 Unix 纪元毫秒，宽高以像素计。
 
 ```text
 u8 protocolVersion = 6
@@ -49,7 +49,9 @@ if accepted:
   string serverName
 ```
 
-## Transfer start (client → Paper)
+## 3 · 开始传输（客户端 → Paper）
+
+`encodeUploadBegin` / `decodeUploadBegin`。此时 Paper 消费票据。`totalBytes` 仅表示 JPEG 字节数；`chunkCount` 按 JPEG 与壁画总长度向上取整。标题按 Unicode 码点限制。`includeCoordinates` 只表示是否请求显示位置，实际位置来自 Paper。
 
 ```text
 u8 protocolVersion = 6
@@ -65,9 +67,11 @@ u8 instaxPixels[instaxLength]
 i32 muralBytes
 ```
 
-The ticket is consumed at this point. Paper checks player, permission, ban, cooldown, size, and concurrency before allocating `totalBytes`. For a physical camera, the client mod includes exactly 16,384 map-palette indices and declares 262,144 bytes for the borderless 512×512 mural source. Both values are zero for other flows. Paper validates each length and palette index before creating maps.
+普通截图的两个地图长度均为 0。当前客户端为实体相机附上 16,384 个 128×128 相纸索引，并声明无边框 512×512 母图为 262,144 字节。相纸就在起始包内，**不计入后续分片**。Paper 在授权、传输和处理阶段分别执行状态、额度、大小及像素检查。
 
-## JPEG chunk (client → Paper)
+## 4 · 数据分片（客户端 → Paper）
+
+`encodeUploadChunk` / `decodeUploadChunk`。先拼接 JPEG 与壁画索引，再从索引 0 开始依次传输，每片最多 24 KiB。除尾片外均为整片，累计长度必须等于 `totalBytes + muralBytes`。
 
 ```text
 u8 protocolVersion = 6
@@ -78,9 +82,9 @@ i32 chunkLength
 u8 data[chunkLength]
 ```
 
-Every chunk contains at most 24 KiB and must arrive in order. The stream concatenates the JPEG's `totalBytes` first and the mural's `muralBytes` palette indices afterward. The sum must exactly match both declared lengths.
+## 5 · 传输结果（Paper → 客户端）
 
-## Result (Paper → client)
+`encodeUploadResult` / `decodeUploadResult`。`success` 与 `message` 是处理结果，不是独立的地图交付回执。
 
 ```text
 u8 protocolVersion = 6
@@ -90,7 +94,9 @@ bool success
 string message
 ```
 
-## Camera activation (Paper → client)
+## 6 · 激活相机（Paper → 客户端）
+
+`encodeCameraTrigger` / `decodeCameraTrigger`。客户端收到后启动预览。剩余耐久和曝光反映激活时状态；正式结算发生在之后的预留阶段。
 
 ```text
 u8 protocolVersion = 6
@@ -100,13 +106,22 @@ i32 remainingDurability
 i32 remainingExposures
 ```
 
-## Legacy album transfer (unused)
+## 7、8 · 旧版相册传输（保留）
+
+下列简写省略共同的 `u8 protocolVersion` 头。当前 Paper 不再发送相册，地图就是照片载体；编解码器和 `AlbumReceiver` 仍保留。
 
 ```text
 opcode 7: i64 transferId, i32 totalBytes, i32 chunkCount
 opcode 8: i64 transferId, i32 chunkIndex, i32 chunkLength, u8 data[chunkLength]
 ```
 
-These opcodes remain for protocol compatibility, but Paper no longer emits them. Photos are delivered as Instax maps, and those maps form the album.
+## 9 · 请求快门（客户端 → Paper）
 
-The transfer does not contain a UUID, player name, world, or coordinates supplied by the mod. Paper obtains those values from the authenticated session and player-bound ticket.
+```text
+u8 protocolVersion = 6
+u8 opcode = 9
+```
+
+`encodeCameraShutter` / `decodeCameraShutter`。消息没有额外字段，Paper 按已有瞄准记录处理。成功的实体相机客户端链路通常依次为 **9 → 6 → 1 → 2 → 3 → 4（多次）→ 5**；松开使用键可由 Paper 事件直接触发，服务端代拍不走客户端图片上传。
+
+上传不携带客户端声明的玩家 UUID、玩家名、世界名或坐标值。协议变更须同步检查 `ProtocolTest`、三种加载器和 Paper，遵循[版本策略](../VERSIONING.md)。

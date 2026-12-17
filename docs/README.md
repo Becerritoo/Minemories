@@ -1,34 +1,23 @@
-# Minemories documentation
+# Minemories 文档索引
 
-**English** | [Español](README.es.md)
+**简体中文** | [English](README.en.md) | [Español](README.es.md) · [项目首页](../README.md)
 
-This documentation is stored with the source code so every release, clone, and fork keeps the matching operational information.
+文档随源码版本保存。中文页按当前实现校对；英、西文保留上游内容，旧相册、协议和存储说明可能有差异。
 
-## Users
+## 玩家
 
-- [Complete guide](GUIDE.md#player-experience)
-- [Cameras and film packs](GUIDE.md#camera-and-film-packs)
-- [Fabric, Forge, and NeoForge](GUIDE.md#fabric-forge-and-neoforge)
-- [Instax editing and murals](GUIDE.md#player-experience)
-- [Personal Discord destinations](GUIDE.md#fabric-forge-and-neoforge)
+- [拍摄流程与快捷键](GUIDE.md#相机与胶卷) · [预览、编辑和壁画](GUIDE.md#预览打印与壁画)
+- [安装客户端](GUIDE.md#安装与配置) · [个人 Discord 和客户端设置](GUIDE.md#客户端配置)
 
-## Server administrators
+## 管理员
 
-- [Paper installation](GUIDE.md#paper)
-- [Camera configuration](GUIDE.md#camera-and-film-packs)
-- [DiscordSRV, AuthMe, and FastLogin](GUIDE.md#discordsrv-and-authme)
-- [Commands and permissions](GUIDE.md#commands-and-permissions)
-- [Security and threat model](SECURITY.md)
+- [Paper 安装与配置](GUIDE.md#安装与配置) · [默认配置及每项限制](../paper/src/main/resources/config.yml)
+- [DiscordSRV、AuthMe 和 FastLogin](GUIDE.md#可选集成) · [命令和权限](GUIDE.md#命令和权限)
+- [信任边界与备份](SECURITY.md) · [私下报告问题](../SECURITY.md)
 
-## Developers and contributors
+## 开发者
 
-- [Binary protocol](PROTOCOL.md)
-- [Versioning policy](../VERSIONING.md)
-- [Contribution guide](../CONTRIBUTING.md)
-- [Changelog](../CHANGELOG.md)
+- [架构、模块与存储](ARCHITECTURE.md) · [协议 6](PROTOCOL.md) · [开发与贡献](../CONTRIBUTING.md)
+- [版本策略](../VERSIONING.md) · [更新日志](../CHANGELOG.zh-CN.md) · [审查清单](AUDIT.md) · [本地化与验证](LOCALIZATION.md)
 
-## Downloads
-
-- [Hangar](https://hangar.papermc.io/Becerritoo/Minemories)
-- [Modrinth](https://modrinth.com/project/minemories)
-- [GitHub Releases](https://github.com/Becerritoo/Minemories/releases)
+上游下载：[Hangar](https://hangar.papermc.io/Becerritoo/Minemories) · [Modrinth](https://modrinth.com/project/minemories) · [GitHub Releases](https://github.com/Becerritoo/Minemories/releases)

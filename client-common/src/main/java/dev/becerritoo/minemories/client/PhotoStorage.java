@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.CompletableFuture;
 
+/** 在游戏的 I/O 线程池中将原始 PNG 保存到截图子目录。 */
 final class PhotoStorage {
     private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")
             .withZone(ZoneId.systemDefault());

@@ -1,6 +1,6 @@
 # Documentación de Minemories
 
-[English](README.md) | **Español**
+[简体中文](README.md) | [English](README.en.md) | **Español**
 
 La documentación se almacena junto al código para que cada publicación, clon y fork conserve la información operativa correspondiente.
 

@@ -7,6 +7,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+/** 编辑、测试或移除单个本地 Discord 目的地。 */
 public final class WebhookEditorScreen extends Screen {
     private final DestinationSettingsScreen parent;
     private final ClientConfig.PersonalWebhook existing;

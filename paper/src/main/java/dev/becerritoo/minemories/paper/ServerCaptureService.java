@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+/** 串行处理 Paper 代拍请求：主线程采样，后台渲染和投递，主线程发放地图。 */
 final class ServerCaptureService implements AutoCloseable {
     private final MinemoriesPlugin plugin;
     private final Settings settings;

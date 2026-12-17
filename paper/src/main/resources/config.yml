@@ -1,67 +1,97 @@
-# Minemories Paper 1.0
+# Minemories Paper 配置。以下为随包默认值；修改后运行 /minemories reload，再用 status 检查。
+# Discord 中显示的服务器名称，不会修改 Minecraft 服务器名称。
 server-name: "Mi servidor"
 
+# 图片与传输限制。除文件目标大小外，超出数值区间的设置通常会被限制到边界值。
 limits:
-  # El techo de seguridad es fijo en 500K y no puede cambiarse desde la configuración.
-  # Objetivo flexible (entre 64K y 500K): las imágenes simples pueden quedar por debajo.
+  # JPEG 软目标（64K–500K，按 1024 进位，可写 0.25M 或字节数）。简单图片可能更小。
+  # JPEG 硬上限固定为 500K，不能通过配置提高；不合法的目标值会阻止上传服务启动。
   target-file-bytes: 200K
+  # 最大宽度（像素，320–8192）。
   max-width: 1920
+  # 最大高度（像素，240–8192）。
   max-height: 1080
+  # 解码前检查的总像素上限（76800–33554432），与宽高限制同时生效。
   max-pixels: 2073600
+  # JPEG 初始质量（0.45–0.98），为满足目标大小可降低质量或缩小尺寸。
   jpeg-quality: 0.95
+  # 标题最多允许的 Unicode 码点数（0–1000）。
   max-caption-characters: 200
+  # 上传票据有效期（秒，5–300），也用于设置分片接收超时。
   ticket-lifetime-seconds: 30
+  # 每名玩家两次上传之间的等待时间（秒，0–86400），0 表示不等待。
   cooldown-seconds: 10
+  # 全服每 60 秒内允许的次数（1–10000），与服务端代拍共用。
   global-uploads-per-minute: 20
+  # 并行接收或处理的客户端上传数（1–16），不同于代拍队列长度。
   max-concurrent-uploads: 2
 
+# 实体相机像工具一样磨损，“耐久”附魔可延长使用寿命。
 camera:
-  # La cámara se desgasta como una herramienta. Irrompibilidad puede extender su vida.
+  # 启用相机、配方、地图恢复及相关事件。
   enabled: true
+  # 要求通过实体相机向服务器提交照片。关闭相机后如需普通截图上传，应一并检查此项。
   required-for-server: true
-  # Tiempo para revisar y editar una foto antes de imprimirla (60-7200 segundos).
+  # 查看和编辑照片的时间（秒，60–7200），不同于上传票据有效期。
   capture-session-seconds: 900
+  # 新相机的基础耐久（8–1024）。
   durability: 64
+  # 每台相机可装载的胶卷数（1–8）。
   roll-slots: 3
+  # 新胶卷可用的曝光次数（1–64）。
   roll-capacity: 12
-  # Cada lingote usado en el yunque restaura esta cantidad de disparos.
+  # 铁砧上每个金锭恢复的耐久点数（1–64）。
   repair-per-gold: 8
-  # AUTO usa la captura real de Fabric cuando está disponible y el render del servidor como respaldo.
-  # CLIENT exige Fabric. SERVER siempre usa el render del plugin.
+  # AUTO 优先使用 Fabric、Forge 或 NeoForge 客户端取景，否则由 Paper 代拍。
+  # CLIENT 要求兼容模组；SERVER 强制代拍，需启用下方渲染器。
   capture-mode: AUTO
   server-renderer:
+    # 启用 Paper 场景渲染器。
     enabled: true
+    # 采样距离（方块，16–64），只读取已加载的区块。
     max-distance: 48
+    # 代拍队列上限（1–16），包括正在处理的一张。
     max-queue: 4
+    # 代拍图像输出的放大倍数（1–8），放大后仍受图片尺寸限制。
     discord-upscale: 4
+    # 在代拍画面中绘制实体轮廓。
     render-entities: true
-    # Sin Fabric no hay previsualización: la fotografía se publica al disparar.
+    # 代拍没有客户端预览，启用后在有可用目的地时自动发布到 Discord。
     publish-to-discord: true
-    # Entrega además una copia estilo Instax como mapa de Minecraft.
+    # 另发一张 Instax 风格的 Minecraft 地图；也影响客户端实体相机的打印。
     give-map: true
 
+# 以下设置针对服务器管理的发布，不控制玩家的个人 webhook。
 privacy:
+  # 允许附带坐标，客户端还需选择包含坐标。
   allow-coordinates: true
+  # 在 Discord 消息中显示玩家 UUID。
   show-player-uuid: false
 
 discord:
-  # Alternativa cuando DiscordSRV no está instalado. Con DiscordSRV se usa su bot.
+  # 未安装 DiscordSRV 时使用的备用 webhook；留空可仅打印。勿提交真实地址，示例见 docs/GUIDE.md。
   webhook-url: ""
+  # 通过 webhook 发布时显示的名称。
   username: "Minemories"
+  # 自定义 webhook 头像地址；留空使用默认头像。
   avatar-url: ""
+  # 嵌入消息颜色（十进制 RGB）。
   embed-color: 5793266
 
+# 检测到 DiscordSRV 时优先使用其机器人，无需在此填写机器人令牌。
 discordsrv:
-  # ID del canal donde Minemories publicará con el bot de DiscordSRV.
-  # Déjalo vacío para usar el canal principal configurado en DiscordSRV.
+  # 机器人可见的频道 ID（带引号的 17–20 位数字）。留空使用 DiscordSRV 主频道。
   channel-id: ""
-  # Si se activa, DiscordSRV debe estar instalado y el UUID del jugador debe estar vinculado.
+  # 要求向 Discord 发布的玩家 UUID 已通过 DiscordSRV 绑定账号。
   require-linked-account: false
 
 authme:
-  # Si AuthMe está instalado, no entrega tickets antes de que el jugador inicie sesión.
+  # 使用兼容的 AuthMe 时，玩家登录后才能取得票据或请求代拍。
   require-authenticated: true
 
+# 以下消息模板由 Settings 读取；当前结果消息并非统一从这些模板生成。
 messages:
+  # 发布成功提示，保留 § 颜色代码。
   uploaded: "§aTu recuerdo fue publicado en Discord."
+  # 发布失败提示，保留 {reason} 占位符。
   upload-failed: "§cNo se pudo publicar tu recuerdo: {reason}"

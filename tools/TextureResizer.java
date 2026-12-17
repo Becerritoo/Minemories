@@ -4,6 +4,7 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
 
+/** 使用最近邻插值把物品纹理缩放为 32×32 的透明通道 PNG。 */
 public final class TextureResizer {
     public static void main(String[] args) throws Exception {
         if (args.length != 2) {

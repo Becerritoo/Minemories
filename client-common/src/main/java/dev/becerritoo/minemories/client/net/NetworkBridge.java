@@ -20,13 +20,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
+/** 串行调度照片，关联票据请求与分片传输，汇总服务器和各个人目的地的结果。 */
 public final class NetworkBridge {
     private static final int PERSONAL_MAX_BYTES = 500 * 1024;
     private static final long MAX_QUEUED_SOURCE_BYTES = 64L * 1024L * 1024L;
     private static final long CHUNK_FALLBACK_INTERVAL_MILLIS = 100L;
     private static final System.Logger LOGGER = System.getLogger("Minemories");
     private static final AtomicLong REQUEST_IDS = new AtomicLong(System.nanoTime());
+    /** 等待服务器授权的请求，键为 requestId，而非拍摄令牌。 */
     private static final Map<Long, QueuedUpload> PENDING = new ConcurrentHashMap<>();
+    /** 保护当前任务、待发队列、分片进度和原图占用计数。 */
     private static final Object QUEUE_LOCK = new Object();
     private static final ArrayDeque<QueuedUpload> QUEUE = new ArrayDeque<>();
     private static QueuedUpload activeUpload;
@@ -261,6 +264,7 @@ public final class NetworkBridge {
         prepareAndDispatch(pending, response);
     }
 
+    /** 合并各目的地的图片限制，异步编码一次，再分别派发。 */
     private static void prepareAndDispatch(QueuedUpload upload, Protocol.TicketResponse ticket) {
         if (!isActive(upload) || upload.preparationStarted) {
             return;
@@ -341,9 +345,9 @@ public final class NetworkBridge {
                             return;
                         }
                     }
-                    // Los loaders normalmente bombean cuatro fragmentos por tick. Este
-                    // respaldo mantiene viva la transferencia si un loader deja de
-                    // entregar temporalmente su evento de fin de tick.
+                    // 加载器通常在每个 tick 结束时发送最多四个分片。
+                    // 若结束事件暂时中断，定时回调仍会推进同一次传输，
+                    // 避免队列卡在尚未发完的照片上。
                     sendChunks();
                     synchronized (QUEUE_LOCK) {
                         if (outgoingTransfer != expected || expected.nextChunk >= expected.chunkCount) {
@@ -619,6 +623,7 @@ public final class NetworkBridge {
         }
     }
 
+    /** 单张照片的进度与最终汇总结果回调。 */
     public interface UploadCallback {
         void progress(String message);
 

@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 
+/** Fabric 客户端入口：注册双向载荷、tick 回调与断线清理。 */
 public final class MinemoriesClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {

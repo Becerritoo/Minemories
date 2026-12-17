@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/** Paper 入口，管理插件生命周期、通道分发、票据授权及可选集成。 */
 public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageListener, Listener {
     private final Set<UUID> onlinePlayers = ConcurrentHashMap.newKeySet();
     private final TicketService tickets = new TicketService();
@@ -173,6 +174,7 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
         }
     }
 
+    /** 核对玩家状态；实体相机先结算曝光，再签发带有位置快照的上传票据。 */
     private Protocol.TicketResponse issueTicket(Player player, Protocol.TicketRequest request) {
         long requestId = request.requestId();
         if (uploadService == null) {

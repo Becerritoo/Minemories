@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/** 一次配置加载得到的不可变设置，包含归一化后的值和需要单独报告的错误。 */
 public record Settings(
         String serverName,
         int maxFileBytes,
@@ -58,6 +59,7 @@ public record Settings(
             Pattern.CASE_INSENSITIVE
     );
 
+    /** 按配置键读取设置；数值通常限制到允许区间，文件目标大小错误则交给校验阶段报告。 */
     public static Settings load(FileConfiguration config) {
         String webhook = config.getString("discord.webhook-url", "").strip();
         ParsedByteSize targetFileSize = parseFileSize(

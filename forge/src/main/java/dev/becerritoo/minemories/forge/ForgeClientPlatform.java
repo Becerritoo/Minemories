@@ -9,6 +9,7 @@ import net.minecraftforge.network.Channel;
 
 import java.nio.file.Path;
 
+/** 将共享客户端的配置路径、通道探测与发送操作映射到 Forge。 */
 final class ForgeClientPlatform implements ClientPlatform {
     private final Channel<CustomPacketPayload> channel;
 

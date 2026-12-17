@@ -1,73 +1,43 @@
 # Minemories
 
-**English** | [Español](README.es.md)
+**简体中文** | [English](README.en.md) | [Español](README.es.md)
 
-[![CI](https://github.com/Becerritoo/Minemories/actions/workflows/ci.yml/badge.svg)](https://github.com/Becerritoo/Minemories/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/github/v/release/Becerritoo/Minemories)](https://github.com/Becerritoo/Minemories/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/GoldenCarrotMCS/Minemories/actions/workflows/ci.yml/badge.svg)](https://github.com/GoldenCarrotMCS/Minemories/actions/workflows/ci.yml)
+[![上游版本](https://img.shields.io/github/v/release/Becerritoo/Minemories)](https://github.com/Becerritoo/Minemories/releases)
+[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Capture your adventures. Share your memories.**
+在 Minecraft 里合成相机，装上胶卷，把冒险中的瞬间印成一张能挂在墙上、能送给朋友的地图照片。也可以把照片拼成壁画，或分享到 Discord。
 
-Minemories adds craftable cameras, film packs, collectible Instax-style map photographs, murals, client-side photo editing, and optional Discord sharing to Minecraft.
+本 Fork 当前源码：**2.2.0-beta.1 · Minecraft Java 26.3 · Java 25 · 协议 6**。这是构建目标，不是跨版本兼容保证。中文化面向文档、源码注释和配置说明，游戏界面仍沿用原文。
 
-Paper works on its own with a server-side scene renderer. The optional Fabric, Forge, and NeoForge client mods capture the player's actual view and add previews, captions, local copies, and the Instax editor.
+## 怎么选安装包
 
-Current compatibility: **Minecraft Java 26.3**, Paper, Fabric, Forge, NeoForge, and Java 25.
+|使用场景|安装方式|可用能力|
+|---|---|---|
+|服务器|将 `minemories-paper-<version>.jar` 放入 `plugins/` 并重启|相机、胶卷、地图、服务端场景渲染、可选 Discord 发布|
+|玩家希望拍下真实视角|按加载器选 **一个** Fabric、Forge 或 NeoForge 客户端 JAR 放入 `mods/`；Fabric 还需 Fabric API|预览、标题、本地 PNG、Instax 编辑器及可放大的实体相机照片|
+|玩家不装模组|服务器保留 Paper 代拍，按需分发资源包|用已加载的场景近似成像，不含客户端光影或编辑界面。经 Geyser 接入的 Bedrock 客户端需另行验证|
 
-## Highlights
+上游下载：[Hangar（Paper）](https://hangar.papermc.io/Becerritoo/Minemories) · [Modrinth](https://modrinth.com/project/minemories) · [GitHub Releases（含资源包和校验和）](https://github.com/Becerritoo/Minemories/releases)。下载前核对游戏版本、加载器及插件版本。
 
-- Craft cameras, load up to three 12-exposure film packs, and repair cameras in an anvil.
-- Produce persistent 1×1 Instax maps that can be renamed, traded, duplicated, and framed.
-- Enlarge client-rendered photographs into continuous 2×2, 3×3, or 4×4 murals.
-- Capture and edit the real client view with Fabric, Forge, or NeoForge.
-- Let unmodded and compatible Bedrock players use Paper's bounded scene renderer.
-- Share through a protected server destination, DiscordSRV, or personal webhooks.
-- Transfer server-managed photos through the existing Minecraft connection without another port.
-- Validate sizes, sessions, images, cooldowns, permissions, and signed camera state on Paper.
+## 第一次拍照
 
-## Downloads
+1. 管理员首次启动后检查 `plugins/Minemories/config.yml`。可仅打印，也可配置 DiscordSRV 或备用 webhook。运行 `/minemories reload`，再用 `/minemories status` 查看状态。服务器托管的照片通过现有 Minecraft 连接传输，无需额外开放端口。
+2. 玩家在工作台合成相机和胶卷。主手持相机、副手持胶卷，潜行右键装卷。默认可装三卷，每卷 12 张；用金锭在铁砧上维修相机。
+3. 按住右键瞄准。安装模组后左键拍照；无模组时松开右键代拍。潜行再松开可取消。
+4. 1×1 Instax 照片可改名、交易、复制或装框。有放大源图的照片可在制图台拼成 2×2、3×3 或 4×4 壁画。
 
-- [Hangar](https://hangar.papermc.io/Becerritoo/Minemories) — Paper plugin.
-- [Modrinth](https://modrinth.com/project/minemories) — Fabric, Forge, NeoForge, and Paper.
-- [GitHub Releases](https://github.com/Becerritoo/Minemories/releases) — every artifact, resource pack, and SHA-256 checksums.
+## 文档与构建
 
-Install `minemories-paper-<version>.jar` in the server's `plugins/` directory. Players who want real-view capture install the JAR matching their loader in `mods/`; Fabric also requires Fabric API.
+- [文档索引](docs/README.md) · [安装与配置](docs/GUIDE.md#安装与配置) · [配方与拍摄](docs/GUIDE.md#相机与胶卷) · [命令和权限](docs/GUIDE.md#命令和权限)
+- [项目架构与数据流](docs/ARCHITECTURE.md) · [二进制协议](docs/PROTOCOL.md) · [信任边界与备份](docs/SECURITY.md)
+- [开发与贡献](CONTRIBUTING.md) · [版本策略](VERSIONING.md) · [中文更新日志](CHANGELOG.zh-CN.md)
+- [P0–P3 审查报告](docs/AUDIT.md) · [本地化清单与验证记录](docs/LOCALIZATION.md)
 
-## Quick start
-
-### Server owners
-
-1. Install the Paper JAR and restart the server.
-2. Configure DiscordSRV or a fallback webhook in `plugins/Minemories/config.yml`.
-3. Run `/minemories reload` and `/minemories status`.
-4. Publish the included resource pack for clients without a Minemories mod.
-
-### Players
-
-1. Craft a camera and a film pack, then load the pack by sneaking and right-clicking with it in the off hand.
-2. Hold right-click to aim.
-3. With a client mod, press left-click to capture; without one, release right-click for Paper rendering.
-4. Keep the Instax, place it in a frame, or enlarge it in a cartography table.
-
-## Documentation
-
-Start with the [documentation index](docs/README.md), or open the [complete user and administrator guide](docs/GUIDE.md).
-
-- [Installation and configuration](docs/GUIDE.md#installation)
-- [Player experience, Instax prints, and murals](docs/GUIDE.md#player-experience)
-- [DiscordSRV and AuthMe](docs/GUIDE.md#discordsrv-and-authme)
-- [Commands and permissions](docs/GUIDE.md#commands-and-permissions)
-- [Security and threat model](docs/SECURITY.md)
-- [Binary protocol](docs/PROTOCOL.md)
-- [Versioning policy](VERSIONING.md)
-- [Contributing](CONTRIBUTING.md)
-
-## Building
+使用 JDK 25 和仓库自带的 Gradle Wrapper：
 
 ```bash
 ./gradlew clean test release
 ```
 
-Release artifacts are written to `build/release/`.
-
-Minemories is MIT licensed and developed by Becerritoo.
+输出位于 `build/release/`。Minemories 由 **Becerritoo** 开发，采用 [MIT License](LICENSE)。

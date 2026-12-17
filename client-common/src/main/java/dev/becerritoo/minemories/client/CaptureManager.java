@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.network.chat.Component;
 
+/** 协调截图、隐藏和恢复 HUD，并把原图交给预览界面。 */
 public final class CaptureManager {
     private static final AtomicBoolean CAPTURING = new AtomicBoolean();
     private static volatile boolean waitingForCleanFrame;
@@ -63,6 +64,7 @@ public final class CaptureManager {
         }
     }
 
+    /** 通过临时文件取得 PNG 字节；成功打开预览后由界面负责释放原图。 */
     private static void onImage(Minecraft client, NativeImage image) {
         Path temporary = null;
         try {

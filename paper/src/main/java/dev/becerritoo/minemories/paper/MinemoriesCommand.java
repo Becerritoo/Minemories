@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+/** 处理状态查询、配置重载、封禁管理和已登记物品的发放，并提供命令补全。 */
 final class MinemoriesCommand implements CommandExecutor, TabCompleter {
     private final MinemoriesPlugin plugin;
 

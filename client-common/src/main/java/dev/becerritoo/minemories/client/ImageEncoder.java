@@ -14,6 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
+/** 从原始 PNG 分别生成发送用的 JPEG 和实体相机所需的地图像素。 */
 public final class ImageEncoder {
     private ImageEncoder() {
     }
@@ -133,6 +134,7 @@ public final class ImageEncoder {
         return best;
     }
 
+    /** 编码约束。目标大小用于调节质量，最大大小才是不可超过的上限。 */
     public record Limits(int maximumBytes, int targetBytes, int maximumWidth,
                          int maximumHeight, float maximumQuality) {
         public Limits combine(Limits other) {
@@ -146,6 +148,7 @@ public final class ImageEncoder {
         }
     }
 
+    /** JPEG、输出尺寸和两组地图色板索引；普通截图的地图数组为空。 */
     public record EncodedImage(byte[] bytes, int width, int height, byte[] instaxPixels, byte[] muralPixels) {
         public EncodedImage {
             bytes = bytes.clone();

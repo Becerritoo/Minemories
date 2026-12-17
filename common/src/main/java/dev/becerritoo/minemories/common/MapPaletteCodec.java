@@ -1,6 +1,6 @@
 package dev.becerritoo.minemories.common;
 
-/** Conversión independiente de Bukkit a la paleta de mapas de Minecraft 1.21. */
+/** 不依赖 Bukkit 的地图色板转换器；色表沿用 Minecraft 1.21 的定义。 */
 public final class MapPaletteCodec {
     public static final int MAP_SIZE = 128;
     public static final int PIXEL_COUNT = MAP_SIZE * MAP_SIZE;
@@ -34,6 +34,7 @@ public final class MapPaletteCodec {
         return quantize(rgb, width, height, true);
     }
 
+    /** 将 RGB 像素映射为色板索引；启用抖动时在相邻像素之间扩散量化误差。 */
     public static byte[] quantize(int[] rgb, int width, int height, boolean dither) {
         if (width < 1 || height < 1 || rgb == null || rgb.length != width * height) {
             throw new IllegalArgumentException("Las dimensiones de la imagen Instax no son válidas");
@@ -110,7 +111,7 @@ public final class MapPaletteCodec {
         return valid(pixels, size * size);
     }
 
-    /** Reescala una imagen ya cuantizada conservando la paleta vanilla. */
+    /** 缩放已经量化的图像，并保持输出仍使用原版地图色板。 */
     public static byte[] resize(byte[] source, int sourceSize, int targetSize) {
         if (source == null || sourceSize < 1 || targetSize < 1
                 || source.length != sourceSize * sourceSize) {

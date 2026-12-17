@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** 在游戏内接管普通截图键，保留带 Ctrl 的原版快捷键。 */
 @Mixin(KeyboardHandler.class)
 abstract class KeyboardMixin {
     @Shadow

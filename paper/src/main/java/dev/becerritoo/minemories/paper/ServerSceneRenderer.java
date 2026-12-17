@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/** 将已加载区块和实体的快照渲染成近似场景，不读取客户端帧缓冲。 */
 final class ServerSceneRenderer {
     static final int MAP_SIZE = MapPaletteCodec.MAP_SIZE;
     private static final int IMAGE_X = MapPaletteCodec.PHOTO_X;
@@ -31,6 +32,7 @@ final class ServerSceneRenderer {
     private ServerSceneRenderer() {
     }
 
+    /** 在主线程复制拍摄范围内已加载的区块和实体信息。 */
     static Scene capture(Player player, Settings settings) {
         World world = player.getWorld();
         var eye = player.getEyeLocation();
@@ -81,6 +83,7 @@ final class ServerSceneRenderer {
                 world.getTime(), world.hasStorm(), Map.copyOf(chunks), List.copyOf(entities));
     }
 
+    /** 对快照逐像素投射射线，再结合深度绘制实体并生成地图。 */
     static Rendered render(Scene scene) {
         BufferedImage photograph = new BufferedImage(IMAGE_WIDTH, IMAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
         double[] depth = new double[IMAGE_WIDTH * IMAGE_HEIGHT];
@@ -226,7 +229,7 @@ final class ServerSceneRenderer {
         Color light = mix(primary, Color.WHITE, 0.22);
 
         if (isQuadruped(name)) {
-            // Patas detrás del cuerpo.
+            // 先画身体后方的腿，保证遮挡关系正确。
             spriteRect(image, depth, left, top, right, bottom, 0.13, 0.56, 0.29, 1.0,
                     outline, cameraZ);
             spriteRect(image, depth, left, top, right, bottom, 0.17, 0.58, 0.26, 1.0,
@@ -235,7 +238,7 @@ final class ServerSceneRenderer {
                     outline, cameraZ);
             spriteRect(image, depth, left, top, right, bottom, 0.59, 0.58, 0.68, 1.0,
                     shadow, cameraZ - 0.01);
-            // Cuerpo, cabeza y hocico.
+            // 接着绘制身体、头部和口鼻。
             spriteRect(image, depth, left, top, right, bottom, 0.03, 0.16, 0.78, 0.69,
                     outline, cameraZ - 0.02);
             spriteRect(image, depth, left, top, right, bottom, 0.07, 0.20, 0.74, 0.63,
@@ -287,7 +290,7 @@ final class ServerSceneRenderer {
             return;
         }
 
-        // Humanoides: cabeza, torso, brazos y piernas separados.
+        // 人形实体的头、躯干和四肢分别绘制。
         Color skin = name.contains("SKELETON") ? new Color(196, 196, 187)
                 : name.contains("ZOMBIE") ? new Color(91, 139, 91) : new Color(185, 132, 96);
         spriteRect(image, depth, left, top, right, bottom, 0.28, 0.0, 0.72, 0.24,

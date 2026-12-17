@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/** 签发短期、一次性的上传票据，并按玩家维护当前有效令牌的索引。 */
 final class TicketService {
     private final SecureRandom random = new SecureRandom();
     private final Map<String, PhotoTicket> tickets = new ConcurrentHashMap<>();
@@ -83,6 +84,7 @@ final class TicketService {
     record IssuedTicket(String token, PhotoTicket ticket) {
     }
 
+    /** 授权时保存的玩家与位置快照，实体相机还会关联一次曝光记录。 */
     record PhotoTicket(UUID playerId, String playerName, long expiresAtEpochMillis,
                        LocationSnapshot location, String discordId, boolean bypassCooldown,
                        boolean publishToDiscord, CameraService.CaptureReservation reservation) {

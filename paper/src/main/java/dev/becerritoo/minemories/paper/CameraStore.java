@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/** 以 SQLite 保存相机、胶卷、地图像素及放大源图；按修订号更新物品状态。 */
 final class CameraStore implements AutoCloseable {
     static final String ACTIVE = "ACTIVE";
     static final String WORN = "WORN";
@@ -91,8 +92,8 @@ final class CameraStore implements AutoCloseable {
                       PRIMARY KEY(photo_id, grid_size)
                     )
                     """);
-            // Desde la mecánica Instax, un cartucho se consume al usar su última exposición.
-            // Los registros fotográficos antiguos se conservan para no afectar mapas ya impresos.
+            // 引入 Instax 后，胶卷用完最后一次曝光就会消耗。
+            // 保留旧照片记录，以免影响已经打印的地图。
             statement.executeUpdate("DELETE FROM rolls WHERE camera_id IS NOT NULL AND exposures>=capacity");
         } catch (SQLException exception) {
             throw failure("No se pudo abrir cameras.db", exception);
@@ -256,6 +257,7 @@ final class CameraStore implements AutoCloseable {
         }
     }
 
+    /** 在同一事务中检查修订号、更新磨损和胶卷曝光次数，并移除耗尽的胶卷。 */
     synchronized ShotResult reserveShot(UUID cameraId, long expectedRevision, boolean consumeDurability) {
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
@@ -473,6 +475,7 @@ final class CameraStore implements AutoCloseable {
         }
     }
 
+    /** 消耗一张单格原片；最后一张原片消失时才清理共享的放大源图。 */
     synchronized OriginalConsumption consumeOriginal(int mapId) {
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
@@ -775,12 +778,13 @@ final class CameraStore implements AutoCloseable {
 
     @Override
     public void close() {
-        // Las conexiones son breves y se cierran en cada operación.
+        // 每次操作都自行关闭短连接，这里没有常驻连接需要释放。
     }
 
     record CameraRecord(UUID id, long revision, String state, int damage, int shutterCount, int maxDamage) {
     }
 
+    /** exposures 表示已使用次数，capacity 为总容量；装载时另记所属相机与顺序。 */
     record RollRecord(UUID id, long revision, String state, int exposures, int capacity,
                       UUID cameraId, Integer position) {
     }
@@ -797,6 +801,7 @@ final class CameraStore implements AutoCloseable {
         }
     }
 
+    /** 每张地图对应一条记录；同一照片的副本和拼块共用 photoId，但各有 mapId。 */
     record PrintRecord(int mapId, UUID photoId, byte[] pixels, int gridSize, int tileX, int tileY) {
         PrintRecord {
             pixels = pixels.clone();

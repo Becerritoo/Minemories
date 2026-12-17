@@ -7,6 +7,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
+/** 在客户端生成预览用的色板数据，使预览与最终打印使用相同的量化方式。 */
 final class InstaxPreviewGenerator {
     private InstaxPreviewGenerator() {
     }

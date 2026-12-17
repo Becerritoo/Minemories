@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+/** 对客户端上传和服务端代拍共用的个人冷却与全服滑动时间窗口进行计数。 */
 final class UploadRateLimiter {
     private final Map<UUID, Long> lastByPlayer = new HashMap<>();
     private final ArrayDeque<Long> globalUploads = new ArrayDeque<>();

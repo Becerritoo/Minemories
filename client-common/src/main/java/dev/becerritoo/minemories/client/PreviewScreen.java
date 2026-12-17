@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+/** 管理原图与 Instax 预览、标题和保存选项，并将确认后的任务提交到队列。 */
 public final class PreviewScreen extends Screen {
     private static final Identifier PREVIEW_ID = Identifier.fromNamespaceAndPath("minemories", "preview");
     private static final Identifier INSTAX_PREVIEW_ID = Identifier.fromNamespaceAndPath("minemories", "preview_instax");

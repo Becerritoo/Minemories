@@ -9,6 +9,7 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 import java.nio.file.Path;
 
+/** 通过 NeoForge 查询远端通道，并将控制消息发送给服务器。 */
 final class NeoForgeClientPlatform implements ClientPlatform {
     @Override
     public Path configDirectory() {

@@ -13,12 +13,13 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.network.Channel;
 import net.minecraftforge.network.ChannelBuilder;
 
+/** 在 Forge 客户端注册可选网络通道、按键轮询和断线回调。 */
 final class ForgeClient {
     private static final Channel<CustomPacketPayload> CHANNEL = ChannelBuilder
             .named(Identifier.fromNamespaceAndPath("minemories", "transport"))
-            // Paper advertises the payload as a vanilla plugin channel. Forge must
-            // accept a missing transport channel in both directions or it rejects
-            // the otherwise valid vanilla/Paper connection during negotiation.
+            // Paper 只通过原版插件消息通道声明载荷。
+            // Forge 必须允许双方缺少专用传输通道，否则握手时
+            // 会拒绝原本可以正常建立的原版或 Paper 连接。
             .optional()
             .payloadChannel()
             .play()

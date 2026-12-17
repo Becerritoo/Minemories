@@ -1,22 +1,28 @@
 name: Minemories
 version: '${version}'
 main: dev.becerritoo.minemories.paper.MinemoriesPlugin
+# Paper API 目标版本，与构建参数和服务端环境一同核对。
 api-version: '26.3'
 authors: [Becerritoo]
 description: Captura y publica recuerdos de Minecraft en Discord de forma segura.
+# 可选集成：让已安装的插件优先加载，不强制安装。
 softdepend: [DiscordSRV, AuthMe, FastLogin]
+# 管理命令及其使用权限。运行时说明沿用原文。
 commands:
   minemories:
     description: Administra Minemories.
     usage: /minemories <status|reload|ban|unban|give>
     permission: minemories.admin
 permissions:
+  # 默认所有玩家可申请上传票据或发起代拍。
   minemories.use:
     description: Permite publicar fotografías mediante el mod.
     default: true
+  # 默认仅 OP 可执行管理命令。
   minemories.admin:
     description: Permite administrar Minemories.
     default: op
+  # 仅跳过个人冷却，不跳过全服配额。
   minemories.bypass.cooldown:
     description: Ignora el tiempo de espera individual.
     default: op

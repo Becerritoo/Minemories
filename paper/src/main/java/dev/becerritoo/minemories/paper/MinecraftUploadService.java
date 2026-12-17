@@ -14,12 +14,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
+/** 在主线程接收和重组分片，异步处理图片，再回到主线程交付地图和结果。 */
 final class MinecraftUploadService implements AutoCloseable {
     private final MinemoriesPlugin plugin;
     private final Settings settings;
     private final TicketService tickets;
     private final UploadRateLimiter rateLimiter;
     private final DiscordDelivery discord;
+    /** 从接收首包到异步处理结束期间占用的并发名额。 */
     private final Semaphore activeSlots;
     private final Map<UUID, IncomingUpload> incoming = new HashMap<>();
     private volatile boolean closed;
@@ -291,6 +293,7 @@ final class MinecraftUploadService implements AutoCloseable {
         }
     }
 
+    /** 重组缓冲区依次存放 JPEG 和壁画像素，相纸数据由起始消息单独携带。 */
     private static final class IncomingUpload {
         private final long requestId;
         private final TicketService.PhotoTicket ticket;

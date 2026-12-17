@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+/** 调整 Instax 参数；延迟生成预览并按请求代次丢弃过期结果。 */
 public final class InstaxSettingsScreen extends Screen {
     private static final Identifier PREVIEW_ID = Identifier.fromNamespaceAndPath("minemories", "instax_settings_preview");
     private final Screen parent;

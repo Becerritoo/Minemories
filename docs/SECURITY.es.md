@@ -1,6 +1,6 @@
 # Modelo de amenazas de Minemories
 
-[English](SECURITY.md) | **Español**
+[简体中文](SECURITY.md) | [English](SECURITY.en.md) | **Español**
 
 ## Lo que se protege
 

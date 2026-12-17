@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+/** 浏览旧相册中的缩略图，切换照片时更新客户端纹理。 */
 public final class AlbumScreen extends Screen {
     private static final Identifier PHOTO_ID = Identifier.fromNamespaceAndPath("minemories", "album_photo");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")

@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Logger;
 
+/** 管理相机和胶卷的签名密钥，按密钥标识验证物品状态。 */
 final class ItemSecurity {
     private static final String ALGORITHM = "HmacSHA256";
     private final Map<String, byte[]> keys;

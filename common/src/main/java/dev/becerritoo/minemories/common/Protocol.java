@@ -7,6 +7,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+/** 客户端与 Paper 共用的二进制协议；消息以协议版本和操作码开头。 */
 public final class Protocol {
     public static final String CHANNEL = "minemories:control";
     public static final int VERSION = 6;
@@ -20,6 +21,7 @@ public final class Protocol {
     public static final int ALBUM_CHUNK = 8;
     public static final int CAMERA_SHUTTER = 9;
     public static final int MAX_PACKET_BYTES = 32_768;
+    /** 单个分片的数据上限，不含协议头。 */
     public static final int CHUNK_BYTES = 24 * 1024;
     private static final int MAX_STRING_BYTES = 16_384;
 
@@ -56,6 +58,7 @@ public final class Protocol {
         }
     }
 
+    /** 短请求默认发布到 Discord；实体相机请求还携带拍摄令牌和发布选项。 */
     public static TicketRequest decodeRequest(byte[] payload) throws ProtocolException {
         try (var in = new DataInputStream(new ByteArrayInputStream(payload))) {
             requireHeader(in, REQUEST_TICKET);
@@ -278,6 +281,7 @@ public final class Protocol {
         }
     }
 
+    /** 快门消息只有两个头字节；瞄准状态由 Paper 维护。 */
     public static byte[] encodeCameraShutter() {
         return new byte[]{VERSION, CAMERA_SHUTTER};
     }
@@ -416,6 +420,7 @@ public final class Protocol {
         }
     }
 
+    /** 票据响应。只有授权成功时才会在线上传输令牌、过期时间和图片约束。 */
     public record TicketResponse(
             long requestId,
             boolean accepted,
@@ -438,6 +443,7 @@ public final class Protocol {
         }
     }
 
+    /** 传输声明。totalBytes 只计 JPEG；相纸随本消息发送，壁画像素紧跟 JPEG 分片传输。 */
     public record UploadBegin(long requestId, String token, int totalBytes, int chunkCount,
                               String caption, boolean includeCoordinates, byte[] instaxPixels,
                               int muralBytes) {

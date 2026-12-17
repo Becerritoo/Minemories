@@ -1,34 +1,18 @@
-# Versionado de Minemories
+# Minemories 版本策略
 
-Minemories utiliza [Semantic Versioning](https://semver.org/) y publica en
-conjunto los módulos `common`, `client-common`, `fabric`, `forge`, `neoforge`,
-`paper` y el paquete de recursos.
+采用[语义化版本](https://semver.org/lang/zh-CN/)。`gradle.properties` 中的 `minemories_version` 是统一版本来源。`common`、`client-common`、Fabric、Forge、NeoForge、Paper 和资源包一起发布，同批客户端与插件必须使用相同基础版本。
 
-La versión se define una sola vez mediante `minemories_version` en
-`gradle.properties`. Los artefactos cliente y Paper de una publicación deben
-tener exactamente la misma versión base.
+- **PATCH**（如 `1.0.1`）：向后兼容的修复，不改变协议，无需迁移或管理员操作。
+- **MINOR**（如 `1.1.0`）：新增功能，兼容同一主版本的客户端与数据。
+- **MAJOR**（如 `2.0.0`）：协议、配置、物品签名身份或持久化格式存在不兼容变更且无法自动迁移。
 
-## Cuándo incrementar cada componente
+`Protocol.VERSION` 独立于项目版本。若现有客户端不再兼容，应提升主版本，或明确提供协商与兼容机制。Minecraft 目标版本和加载器依赖不是协议号。
 
-- **PATCH** (`1.0.1`): correcciones compatibles que no cambian el protocolo ni
-  requieren migraciones o acciones del administrador.
-- **MINOR** (`1.1.0`): funciones nuevas compatibles con los clientes y datos de
-  la misma versión mayor.
-- **MAJOR** (`2.0.0`): cambios incompatibles en el protocolo, configuración,
-  identidad firmada de objetos o formatos persistentes sin migración automática.
+## 发布流程
 
-El entero `Protocol.VERSION` es independiente de SemVer, pero cualquier cambio
-que haga incompatible a un cliente existente exige incrementar la versión mayor
-del proyecto o mantener negociación y compatibilidad explícitas.
+1. 更新 `minemories_version` 和 [CHANGELOG.md](CHANGELOG.md)，同步[中文日志](CHANGELOG.zh-CN.md)。Modrinth 工作流按 `## [版本]` 提取条目，请保持原格式。
+2. 运行 `./gradlew clean test release`，确认四个 JAR 和资源包齐全。
+3. 分别确认 Fabric、Forge、NeoForge 可用同一协议版本连接 Paper。
+4. 创建发布提交和签名或带注释的 `vX.Y.Z` 标签。推送标签后，GitHub Actions 校验标签与项目版本一致，构建并附上产物和 SHA-256 校验和。
 
-## Publicación
-
-1. Actualizar `minemories_version` y `CHANGELOG.md`.
-2. Ejecutar `./gradlew clean test release`.
-3. Confirmar que Fabric, Forge y NeoForge se conectan a Paper con la misma versión del protocolo.
-4. Crear un commit de publicación y la etiqueta firmada o anotada `vX.Y.Z`.
-5. Subir la etiqueta. GitHub Actions validará que coincida con
-   `minemories_version`, compilará y adjuntará JAR, paquete y sumas SHA-256.
-
-No se deben reutilizar números de versión para artefactos con contenido o
-protocolo diferentes.
+不同内容或不同协议的构建不得复用同一版本号。

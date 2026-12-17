@@ -6,6 +6,7 @@ import org.bukkit.plugin.PluginManager;
 import java.lang.reflect.Method;
 import java.util.logging.Logger;
 
+/** 通过反射查询 AuthMe 登录状态，无需在编译时依赖该插件。 */
 final class AuthMeBridge {
     private final boolean available;
     private final Object api;

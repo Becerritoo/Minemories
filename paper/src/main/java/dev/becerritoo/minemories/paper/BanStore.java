@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 
+/** 将禁止使用摄影服务的玩家 UUID 保存到插件目录的 bans.yml。 */
 final class BanStore {
     private final File file;
     private final Logger logger;

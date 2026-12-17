@@ -1,6 +1,6 @@
 # Minemories
 
-[English](README.md) | **Español**
+[简体中文](README.md) | [English](README.en.md) | **Español**
 
 [![CI](https://github.com/Becerritoo/Minemories/actions/workflows/ci.yml/badge.svg)](https://github.com/Becerritoo/Minemories/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/Becerritoo/Minemories)](https://github.com/Becerritoo/Minemories/releases)

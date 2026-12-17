@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Logger;
 
+/** 通过反射接入 DiscordSRV 的账号绑定服务和机器人频道。 */
 final class DiscordSrvBridge implements DiscordDelivery {
     private final boolean detected;
     private final Object accountLinkManager;

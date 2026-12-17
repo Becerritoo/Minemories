@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.util.Iterator;
 import java.util.Locale;
 
+/** 先校验格式与尺寸，再解码为 RGB 并重新编码为受大小限制的 JPEG。 */
 final class ImageSanitizer {
     private ImageSanitizer() {
     }

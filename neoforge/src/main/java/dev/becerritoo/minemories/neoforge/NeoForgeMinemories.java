@@ -13,6 +13,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
+/** NeoForge 客户端入口：注册可选双向载荷、tick 事件和退出处理。 */
 @Mod(value = MinemoriesClient.MOD_ID, dist = Dist.CLIENT)
 public final class NeoForgeMinemories {
     public NeoForgeMinemories(IEventBus modBus) {
@@ -28,7 +29,7 @@ public final class NeoForgeMinemories {
                 ControlPayload.ID,
                 ControlPayload.CODEC,
                 (payload, context) -> {
-                    // Minemories is client-only; a server-side receipt is intentionally ignored.
+                    // Minemories 只在客户端运行，故意忽略服务端收到的消息。
                 },
                 (payload, context) -> NetworkBridge.receive(payload.data())
         );

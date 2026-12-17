@@ -6,6 +6,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
+/** 在加载器的自定义载荷与共用协议的字节数组之间转换。 */
 public record ControlPayload(byte[] data) implements CustomPacketPayload {
     public static final Type<ControlPayload> ID = new Type<>(Identifier.fromNamespaceAndPath("minemories", "control"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ControlPayload> CODEC = CustomPacketPayload.codec(

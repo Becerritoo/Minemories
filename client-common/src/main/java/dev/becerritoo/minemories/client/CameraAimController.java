@@ -7,6 +7,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+/** 在客户端 tick 开始时读取攻击键；一次连续瞄准只发送一次快门请求。 */
 public final class CameraAimController {
     private static final Identifier CAMERA_MODEL = Identifier.fromNamespaceAndPath("minemories", "camera");
     private static boolean shutterSent;

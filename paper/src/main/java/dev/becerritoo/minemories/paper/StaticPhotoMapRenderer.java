@@ -6,6 +6,7 @@ import org.bukkit.map.MapRenderer;
 import org.bukkit.map.MapView;
 import org.jetbrains.annotations.NotNull;
 
+/** 将一张地图的固定色板索引绘制到所有玩家共用的画布上。 */
 final class StaticPhotoMapRenderer extends MapRenderer {
     private final byte[] pixels;
     private boolean rendered;

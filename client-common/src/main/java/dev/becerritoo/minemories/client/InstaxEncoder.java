@@ -7,6 +7,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 
+/** 按取景区域裁剪原图，缩放、调色并转换为 Minecraft 地图色板索引。 */
 final class InstaxEncoder {
     private static final int LANCZOS_RADIUS = 3;
     private static final double[] SRGB_TO_LINEAR = buildLinearTable();

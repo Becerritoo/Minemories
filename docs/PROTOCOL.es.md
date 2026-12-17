@@ -1,6 +1,6 @@
 # Protocolo Minemories 6
 
-[English](PROTOCOL.md) | **Español**
+[简体中文](PROTOCOL.md) | [English](PROTOCOL.en.md) | **Español**
 
 Canal de plugin message: `minemories:control`.
 

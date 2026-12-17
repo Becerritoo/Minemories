@@ -8,6 +8,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+/** 管理发布模式、个人目的地列表及发送限制。 */
 public final class DestinationSettingsScreen extends Screen {
     private static final int MAX_WEBHOOKS = 10;
     private static final int[] TARGET_SIZES_KIB = {100, 150, 200, 250, 300, 400, 500};

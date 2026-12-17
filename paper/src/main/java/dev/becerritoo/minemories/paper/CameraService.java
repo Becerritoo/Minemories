@@ -49,6 +49,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
+/** 处理相机与胶卷的物品事件、拍摄会话、地图打印及制图台操作。 */
 final class CameraService implements Listener, AutoCloseable {
     private static final String KIND_CAMERA = "camera";
     private static final String KIND_ROLL = "roll";
@@ -73,6 +74,7 @@ final class CameraService implements Listener, AutoCloseable {
     private final NamespacedKey enlargementPreviewKey;
     private final NamespacedKey copyPreviewKey;
     private final SecureRandom random = new SecureRandom();
+    /** 按拍摄令牌查找会话；反向索引用于替换同一玩家的旧会话。 */
     private final Map<String, CaptureSession> captures = new ConcurrentHashMap<>();
     private final Map<UUID, String> captureByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, AimSession> aiming = new ConcurrentHashMap<>();
@@ -510,7 +512,7 @@ final class CameraService implements Listener, AutoCloseable {
             aiming.put(player.getUniqueId(), new AimSession(
                     validation.record().id(), validation.record().revision(), System.currentTimeMillis()));
         } else {
-            // Las cámaras no se usan como herramientas o armas fuera del modo de apuntado.
+            // 未瞄准时，不让相机被当作工具或武器使用。
             cancelInteraction(event);
         }
     }
@@ -588,7 +590,7 @@ final class CameraService implements Listener, AutoCloseable {
         if (!matches(aim, validation)) {
             return;
         }
-        // Evita que soltar el mismo uso genere una segunda fotografía.
+        // 清除使用状态，避免松开同一次按键时再拍一张。
         player.clearActiveItem();
         triggerCamera(player, validation.record());
     }
@@ -614,6 +616,7 @@ final class CameraService implements Listener, AutoCloseable {
                 && validation.record().revision() == aim.cameraRevision();
     }
 
+    /** 依照拍摄模式和客户端监听的通道，在代拍与客户端取景之间选择。 */
     private void triggerCamera(Player player, CameraStore.CameraRecord camera) {
         if (!cameraReady(player, camera)) {
             return;
@@ -683,6 +686,7 @@ final class CameraService implements Listener, AutoCloseable {
         return reserveValidated(player, held, cameraId, cameraRevision);
     }
 
+    /** 此处已实际扣减曝光并更新手中物品，并非等待上传完成后才结算。 */
     private Optional<CaptureReservation> reserveValidated(Player player, ItemStack held,
                                                            UUID cameraId, long cameraRevision) {
         int unbreaking = held.getEnchantmentLevel(Enchantment.UNBREAKING);
@@ -719,6 +723,7 @@ final class CameraService implements Listener, AutoCloseable {
         return item;
     }
 
+    /** 保存无边框母图及两种缩小版本，制图台可直接按目标网格取用。 */
     void saveMural(UUID photoId, byte[] pixels) {
         if (!MapPaletteCodec.validMural(pixels)) {
             throw new IllegalArgumentException("La ampliación Instax no es válida");
@@ -940,7 +945,7 @@ final class CameraService implements Listener, AutoCloseable {
         ItemStack updated = cameraItem(repaired.get(), item);
         ItemMeta meta = updated.getItemMeta();
         if (meta instanceof Damageable damageable) {
-            // Vanilla aplicará el valor de reparación al salir del evento.
+            // 事件返回后，原版逻辑会应用本次修复量。
             damageable.setDamage(validation.record().damage());
         }
         updated.setItemMeta(meta);
@@ -1215,6 +1220,7 @@ final class CameraService implements Listener, AutoCloseable {
         store.close();
     }
 
+    /** 关联本次曝光和物品身份；与稍后创建的 Minecraft 地图编号不同。 */
     record CaptureReservation(UUID photoId, UUID cameraId, UUID rollId) {
     }
 

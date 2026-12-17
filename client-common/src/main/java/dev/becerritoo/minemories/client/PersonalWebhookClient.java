@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+/** 通过 HTTPS 测试或投递到玩家自己的 Discord webhook，不经 Paper 转发。 */
 public final class PersonalWebhookClient {
     private static final Set<String> ALLOWED_HOSTS = Set.of(
             "discord.com", "ptb.discord.com", "canary.discord.com", "discordapp.com"

@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 旧版相册的二进制读写器，按胶卷分组保存照片及其元数据。 */
 public final class AlbumArchive {
     private static final int FORMAT = 1;
     private static final int MAX_ROLLS = 8;

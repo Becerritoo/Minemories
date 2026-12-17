@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.client;
 
+/** 截图快照。构造与读取时均复制 PNG；非空拍摄令牌表示这张照片来自实体相机。 */
 public record PhotoData(byte[] pngBytes, int width, int height, long capturedAtEpochMillis,
                         String cameraCaptureToken) {
     public PhotoData {

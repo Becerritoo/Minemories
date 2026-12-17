@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
+/** 未安装 DiscordSRV 时使用的服务端 HTTP 投递实现。 */
 final class DiscordWebhook implements DiscordDelivery {
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(8))

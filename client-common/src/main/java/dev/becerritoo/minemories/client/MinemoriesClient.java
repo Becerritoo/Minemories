@@ -2,7 +2,7 @@ package dev.becerritoo.minemories.client;
 
 import java.util.Objects;
 
-/** Shared client bootstrap used by Fabric, Forge and NeoForge. */
+/** Fabric、Forge 和 NeoForge 共用的客户端初始化入口。 */
 public final class MinemoriesClient {
     public static final String MOD_ID = "minemories";
     private static ClientPlatform platform;

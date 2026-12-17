@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.client;
 
+/** 单次 Instax 处理使用的滤镜、锐度、对比度、饱和度和抖动设置。 */
 public record InstaxSettings(Filter filter, double sharpness, double contrast,
                              double saturation, boolean dithering) {
     public static final InstaxSettings SOFT = new InstaxSettings(Filter.BICUBIC,

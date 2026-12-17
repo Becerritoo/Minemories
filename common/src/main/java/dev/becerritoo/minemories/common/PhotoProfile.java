@@ -1,0 +1,97 @@
+package dev.becerritoo.minemories.common;
+
+import java.awt.image.BufferedImage;
+
+/** 快门时锁定的镜片与冲洗参数。EV 以半档为单位，色温和颗粒为离散档。 */
+public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette) {
+    public enum Lens {
+        CLEAR("Natural"), AMBER("Ámbar"), SILVER("Plata"), POLAR("Polar"), FADE("Retro");
+
+        public final String title;
+
+        Lens(String title) {
+            this.title = title;
+        }
+    }
+
+    public static final PhotoProfile CLEAR = new PhotoProfile(Lens.CLEAR, 0, 0, 0, false);
+
+    public PhotoProfile {
+        if (lens == null || ev < -4 || ev > 4 || warmth < -2 || warmth > 2 || grain < 0 || grain > 2) {
+            throw new IllegalArgumentException("Perfil fuera de rango");
+        }
+    }
+
+    public String exposure() {
+        return (ev > 0 ? "+" : "") + ev / 2.0 + " EV";
+    }
+
+    // 协议 6 的旧客户端会原样回传令牌。随机部分不变，服务端始终按完整令牌查表。
+    public String captureToken(String nonce) {
+        if (equals(CLEAR)) return nonce;
+        return "lab1." + lens.name() + "." + ev + "." + warmth + "." + grain + "." + (vignette ? 1 : 0) + "." + nonce;
+    }
+
+    public static PhotoProfile fromToken(String token) {
+        if (token == null || !token.startsWith("lab1.")) return CLEAR;
+        String[] parts = token.split("\\.", 7);
+        if (parts.length != 7 || parts[6].isEmpty() || !(parts[5].equals("0") || parts[5].equals("1"))) return CLEAR;
+        try {
+            return new PhotoProfile(Lens.valueOf(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
+                    Integer.parseInt(parts[4]), parts[5].equals("1"));
+        } catch (IllegalArgumentException ignored) {
+            return CLEAR;
+        }
+    }
+
+    /** 在相纸边框与地图量化前冲洗。仅修改调用方提供的工作副本。 */
+    public void develop(BufferedImage image) {
+        if (equals(CLEAR)) return;
+        int width = image.getWidth(), height = image.getHeight();
+        // sRGB -> 线性曝光 -> sRGB，查表避免逐像素 pow。
+        double gain = Math.pow(2, ev / 2.0);
+        double[] tone = new double[256];
+        for (int i = 0; i < tone.length; i++) {
+            double s = i / 255.0;
+            double linear = gain * (s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4));
+            tone[i] = 255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055);
+        }
+        int[] row = new int[width];
+        for (int y = 0; y < height; y++) {
+            image.getRGB(0, y, width, 1, row, 0, width);
+            double dy = (y + 0.5) * 2 / height - 1;
+            for (int x = 0; x < width; x++) {
+                int pixel = row[x];
+                double r = tone[(pixel >> 16) & 255] * (1 + warmth * 0.06);
+                double g = tone[(pixel >> 8) & 255];
+                double b = tone[pixel & 255] * (1 - warmth * 0.08);
+                double luma = 0.213 * r + 0.715 * g + 0.072 * b;
+                switch (lens) {
+                    case CLEAR -> { }
+                    case AMBER -> { r = r * 1.06 + 9; g = g * 0.99 + 4; b = b * 0.80 + 6; }
+                    case SILVER -> r = g = b = (luma - 115) * 1.22 + 115;
+                    case POLAR -> { r = r * 0.91 - 5; g = g * 1.06; b = b * 1.05 + 9; }
+                    case FADE -> {
+                        r = r * 0.61 + luma * 0.20 + 36;
+                        g = g * 0.62 + luma * 0.18 + 27;
+                        b = b * 0.56 + luma * 0.15 + 33;
+                    }
+                }
+                double dx = (x + 0.5) * 2 / width - 1;
+                double radius = dx * dx + dy * dy;
+                double light = vignette ? 1 - 0.115 * radius * radius : 1;
+                // 同一位置的颗粒固定，不因 A/B 切换或重复冲洗而闪烁。
+                int hash = (x * 0x1f123bb5 ^ y * 0x5f356495);
+                hash = (hash ^ (hash >>> 16)) * 0x45d9f3b;
+                double noise = grain * ((hash >>> 24) - 127.5) / 16;
+                row[x] = (pixel & 0xff000000) | channel(r * light + noise) << 16
+                        | channel(g * light + noise) << 8 | channel(b * light + noise);
+            }
+            image.setRGB(0, y, width, 1, row, 0, width);
+        }
+    }
+
+    private static int channel(double value) {
+        return Math.max(0, Math.min(255, (int) (value + 0.5)));
+    }
+}

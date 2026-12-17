@@ -21,3 +21,43 @@ items:
       item_name: '<!i><yellow>Rollo fotográfico'
       components:
         minecraft:max_stack_size: 1
+  minemories:lens_amber:
+    material: glass_pane
+    item_model: minemories:lens_amber
+    data:
+      item_name: '<!i><gold>Filtro · Ámbar'
+      lore:
+        - '<!i><gray>Luz dorada · retrato'
+        - '<!i><dark_gray>Mano secundaria + cámara'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:lens_silver:
+    material: glass_pane
+    item_model: minemories:lens_silver
+    data:
+      item_name: '<!i><white>Filtro · Plata'
+      lore:
+        - '<!i><gray>Monocromo · alto contraste'
+        - '<!i><dark_gray>Mano secundaria + cámara'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:lens_polar:
+    material: glass_pane
+    item_model: minemories:lens_polar
+    data:
+      item_name: '<!i><aqua>Filtro · Polar'
+      lore:
+        - '<!i><gray>Sombras frías · paisaje'
+        - '<!i><dark_gray>Mano secundaria + cámara'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:lens_fade:
+    material: glass_pane
+    item_model: minemories:lens_fade
+    data:
+      item_name: '<!i><light_purple>Filtro · Retro'
+      lore:
+        - '<!i><gray>Negros suaves · pastel'
+        - '<!i><dark_gray>Mano secundaria + cámara'
+      components:
+        minecraft:max_stack_size: 1

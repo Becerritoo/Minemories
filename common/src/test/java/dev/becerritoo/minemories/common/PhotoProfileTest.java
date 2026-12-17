@@ -1,0 +1,35 @@
+package dev.becerritoo.minemories.common;
+
+import java.awt.image.BufferedImage;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PhotoProfileTest {
+    @Test void profileSurvivesTriggerAndRequestWithoutChangingLegacyTokens() throws Exception {
+        var profile = new PhotoProfile(PhotoProfile.Lens.AMBER, -1, 2, 1, true);
+        var trigger = new Protocol.CameraTrigger(profile.captureToken("random"), 22, 3);
+        String token = Protocol.decodeCameraTrigger(Protocol.encodeCameraTrigger(trigger)).captureToken();
+        assertEquals(token, Protocol.decodeRequest(Protocol.encodeCameraRequest(4, token, false)).captureToken());
+        assertEquals(profile, PhotoProfile.fromToken(token));
+        assertEquals("old", PhotoProfile.CLEAR.captureToken("old"));
+        assertEquals(PhotoProfile.CLEAR, PhotoProfile.fromToken("old"));
+        assertEquals(PhotoProfile.CLEAR, PhotoProfile.fromToken("lab1.AMBER.99.0.0.0.random"));
+    }
+
+    @Test void neutralExposureAndFilters() {
+        assertEquals(0x804020, develop(PhotoProfile.CLEAR, 0x804020));
+        assertTrue(develop(new PhotoProfile(PhotoProfile.Lens.CLEAR, 2, 0, 0, false), 0x808080) > 0xaaaaaa);
+        int mono = develop(new PhotoProfile(PhotoProfile.Lens.SILVER, 0, 0, 0, false), 0x804020);
+        assertEquals((mono & 255) * 0x010101, mono);
+        var retro = new PhotoProfile(PhotoProfile.Lens.FADE, 0, 0, 2, true);
+        assertEquals(develop(retro, 0x606060), develop(retro, 0x606060));
+        assertTrue(develop(retro, 0x606060) < develop(new PhotoProfile(PhotoProfile.Lens.FADE, 0, 0, 2, false), 0x606060));
+    }
+
+    private int develop(PhotoProfile profile, int rgb) {
+        var image = new BufferedImage(9, 9, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(1, 1, rgb);
+        profile.develop(image);
+        return image.getRGB(1, 1) & 0xffffff;
+    }
+}

@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.PhotoProfile;
 import dev.becerritoo.minemories.common.Protocol;
 import dev.becerritoo.minemories.common.MapPaletteCodec;
 import com.destroystokyo.paper.event.inventory.PrepareResultEvent;
@@ -57,6 +58,16 @@ final class CameraService implements Listener, AutoCloseable {
     private static final String KIND_BROKEN_ROLL = "broken_roll";
     private final MinemoriesPlugin plugin;
     private CameraItems items;
+    private final CameraPanel panel;
+    private final Map<UUID, org.bukkit.scheduler.BukkitTask> timers = new java.util.HashMap<>();
+    private static final Map<PhotoProfile.Lens, Material> TINTS = Map.of(
+            PhotoProfile.Lens.AMBER, Material.HONEYCOMB, PhotoProfile.Lens.SILVER, Material.IRON_INGOT,
+            PhotoProfile.Lens.POLAR, Material.PRISMARINE_CRYSTALS, PhotoProfile.Lens.FADE, Material.PINK_DYE);
+
+    private NamespacedKey lensKey(PhotoProfile.Lens lens) {
+        return key("lens_" + lens.name().toLowerCase(java.util.Locale.ROOT));
+    }
+
     private final CameraStore store;
     private final ItemSecurity security;
     private final NamespacedKey cameraRecipe;
@@ -82,6 +93,7 @@ final class CameraService implements Listener, AutoCloseable {
 
     CameraService(MinemoriesPlugin plugin, CameraItems items) {
         this.items = items;
+        this.panel = new CameraPanel(plugin);
         this.plugin = plugin;
         this.security = ItemSecurity.load(plugin.getDataFolder(), plugin.getLogger());
         this.store = new CameraStore(plugin.getDataFolder());
@@ -103,6 +115,7 @@ final class CameraService implements Listener, AutoCloseable {
         restorePrints();
         try {
             registerRecipes();
+            Bukkit.getPluginManager().registerEvents(panel, plugin);
             Bukkit.getOnlinePlayers().forEach(player -> {
                 discoverRecipes(player);
                 migrateInventory(player);
@@ -127,6 +140,7 @@ final class CameraService implements Listener, AutoCloseable {
     private void registerRecipes() {
         Bukkit.removeRecipe(cameraRecipe);
         Bukkit.removeRecipe(rollRecipe);
+        TINTS.keySet().forEach(lens -> Bukkit.removeRecipe(lensKey(lens)));
         Bukkit.removeRecipe(key("instax_enlargement_recipe"));
 
         ShapedRecipe camera = new ShapedRecipe(cameraRecipe, cameraTemplate());
@@ -152,10 +166,21 @@ final class CameraService implements Listener, AutoCloseable {
         roll.setGroup("minemories_roll");
         roll.setCategory(CraftingBookCategory.MISC);
         Bukkit.addRecipe(roll);
+        TINTS.forEach((lens, tint) -> {
+            ShapedRecipe filter = new ShapedRecipe(lensKey(lens), items.lenses().get(lens).clone());
+            filter.shape(" C ", "TGT", " C ");
+            filter.setIngredient('C', Material.COPPER_INGOT);
+            filter.setIngredient('G', Material.GLASS_PANE);
+            filter.setIngredient('T', tint);
+            filter.setGroup("minemories_lens");
+            filter.setCategory(CraftingBookCategory.EQUIPMENT);
+            Bukkit.addRecipe(filter);
+        });
     }
 
     private void discoverRecipes(Player player) {
         player.discoverRecipes(List.of(cameraRecipe, rollRecipe));
+        player.discoverRecipes(TINTS.keySet().stream().map(this::lensKey).toList());
     }
 
     private ItemStack cameraTemplate() {
@@ -222,7 +247,7 @@ final class CameraService implements Listener, AutoCloseable {
         } else {
             lore.add("§8Mantén clic derecho: apuntar");
             lore.add("§8Clic izquierdo o soltar: tomar fotografía");
-            lore.add("§8Agacharse + clic derecho: cargar rollo");
+            lore.add("§8Agacharse + clic derecho: ajustes / cargar rollo");
             lore.add("§8Agacharse + clic izquierdo: extraer rollo");
         }
         meta.setLore(lore);
@@ -505,6 +530,11 @@ final class CameraService implements Listener, AutoCloseable {
             player.sendMessage("§aCámara actualizada. Ya puedes mantener clic derecho para apuntar.");
             return;
         }
+        if (timers.containsKey(player.getUniqueId())) {
+            cancelInteraction(event);
+            if (player.isSneaking()) cancelTimer(player.getUniqueId());
+            return;
+        }
         if (player.isSneaking() && (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK)) {
             cancelInteraction(event);
             detachRoll(player, item, validation.record());
@@ -516,9 +546,7 @@ final class CameraService implements Listener, AutoCloseable {
             if (KIND_ROLL.equals(kind(offhand))) {
                 attachRoll(player, item, validation.record(), offhand);
             } else {
-                int exposures = store.remainingExposures(validation.record().id());
-                player.sendMessage("§eColoca un rollo en la mano secundaria para cargarlo. "
-                        + "§7Exposiciones disponibles: §f" + exposures + "§7.");
+                panel.open(player, items, store.remainingExposures(validation.record().id()));
             }
             return;
         }
@@ -529,6 +557,9 @@ final class CameraService implements Listener, AutoCloseable {
             }
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+            PhotoProfile look = panel.profile(player, items);
+            player.sendActionBar(net.kyori.adventure.text.Component.text(look.lens().title + "   /   "
+                    + look.exposure() + "   /   " + store.remainingExposures(validation.record().id()) + " fotos"));
             aiming.put(player.getUniqueId(), new AimSession(
                     validation.record().id(), validation.record().revision(), System.currentTimeMillis()));
         } else {
@@ -637,8 +668,55 @@ final class CameraService implements Listener, AutoCloseable {
                 && validation.record().revision() == aim.cameraRevision();
     }
 
-    /** 依照拍摄模式和客户端监听的通道，在代拍与客户端取景之间选择。 */
+    @EventHandler(ignoreCancelled = true)
+    public void preventLensPlacement(org.bukkit.event.block.BlockPlaceEvent event) {
+        if (items.lens(event.getItemInHand()) != PhotoProfile.Lens.CLEAR) event.setCancelled(true);
+    }
+
+    private void cancelTimer(UUID id) {
+        var task = timers.remove(id);
+        if (task != null) task.cancel();
+    }
+
     private void triggerCamera(Player player, CameraStore.CameraRecord camera, boolean clientShutter) {
+        UUID id = player.getUniqueId();
+        if (timers.containsKey(id)) return;
+        int delay = panel.delay(player);
+        if (delay == 0) {
+            expose(player, camera, clientShutter);
+            return;
+        }
+        // 倒计时不申请票据或扣片。倒计时结束时校验同一相机，再按当时的视角拍摄。
+        timers.put(id, new org.bukkit.scheduler.BukkitRunnable() {
+            int ticks = delay * 20;
+            @Override public void run() {
+                if (!player.isOnline() || player.isDead() || player.isSneaking()
+                        || !KIND_CAMERA.equals(kind(player.getInventory().getItemInMainHand()))) {
+                    cancelTimer(id);
+                    if (player.isOnline()) player.sendMessage("§7Temporizador cancelado.");
+                    return;
+                }
+                if (ticks == 0) {
+                    cancelTimer(id);
+                    var check = validateCamera(player.getInventory().getItemInMainHand());
+                    if (check.valid() && check.record().id().equals(camera.id())
+                            && check.record().revision() == camera.revision()) {
+                        expose(player, check.record(), clientShutter);
+                    } else player.sendMessage("§eLa cámara cambió. Temporizador cancelado.");
+                    return;
+                }
+                if (ticks % 20 == 0) {
+                    player.sendActionBar(net.kyori.adventure.text.Component.text("[ " + ticks / 20 + " s ]   ·   Agáchate para cancelar"));
+                    player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, ticks <= 60 ? 1.9f : 1.2f);
+                }
+                ticks--;
+            }
+        }.runTaskTimer(plugin, 1L, 1L));
+    }
+
+    /** 依照拍摄模式和客户端监听的通道，在代拍与客户端取景之间选择。 */
+    private void expose(Player player, CameraStore.CameraRecord camera, boolean clientShutter) {
+        PhotoProfile profile = panel.profile(player, items);
         if (!cameraReady(player, camera)) {
             return;
         }
@@ -651,7 +729,7 @@ final class CameraService implements Listener, AutoCloseable {
                 player.sendMessage("§eEl renderizador fotográfico del servidor está desactivado.");
                 return;
             }
-            plugin.requestServerCapture(player, camera);
+            plugin.requestServerCapture(player, camera, profile);
             return;
         }
         if (!clientAvailable) {
@@ -659,7 +737,7 @@ final class CameraService implements Listener, AutoCloseable {
             return;
         }
         purgeExpiredCaptures();
-        String token = token();
+        String token = profile.captureToken(token());
         CaptureSession session = new CaptureSession(player.getUniqueId(), camera.id(), camera.revision(),
                 System.currentTimeMillis() + plugin.settings().cameraCaptureSessionSeconds() * 1_000L);
         String previous = captureByPlayer.put(player.getUniqueId(), token);
@@ -1013,6 +1091,7 @@ final class CameraService implements Listener, AutoCloseable {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         UUID playerId = event.getPlayer().getUniqueId();
+        cancelTimer(playerId);
         aiming.remove(playerId);
         invalidateCapture(playerId);
     }
@@ -1283,8 +1362,12 @@ final class CameraService implements Listener, AutoCloseable {
         captures.clear();
         captureByPlayer.clear();
         aiming.clear();
+        timers.values().forEach(org.bukkit.scheduler.BukkitTask::cancel);
+        timers.clear();
+        panel.close();
         Bukkit.removeRecipe(cameraRecipe);
         Bukkit.removeRecipe(rollRecipe);
+        TINTS.keySet().forEach(lens -> Bukkit.removeRecipe(lensKey(lens)));
         Bukkit.removeRecipe(key("instax_enlargement_recipe"));
         store.close();
     }

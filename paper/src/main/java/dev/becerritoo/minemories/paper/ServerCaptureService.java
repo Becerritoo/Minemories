@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.PhotoProfile;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Particle;
@@ -36,7 +37,7 @@ final class ServerCaptureService implements AutoCloseable {
         this.discord = discord;
     }
 
-    void request(Player player, CameraStore.CameraRecord camera) {
+    void request(Player player, CameraStore.CameraRecord camera, PhotoProfile profile) {
         if (closed || !settings.serverRendererEnabled()) {
             player.sendMessage("§eEl renderizador fotográfico no está disponible.");
             return;
@@ -56,7 +57,7 @@ final class ServerCaptureService implements AutoCloseable {
             return;
         }
         scheduledPlayers.add(player.getUniqueId());
-        queue.addLast(new PendingCapture(player.getUniqueId(), camera.id(), camera.revision()));
+        queue.addLast(new PendingCapture(player.getUniqueId(), camera.id(), camera.revision(), profile));
         if (active) {
             player.sendMessage("§eFotografía añadida a la cola de revelado (posición " + queue.size() + ").");
         }
@@ -132,7 +133,7 @@ final class ServerCaptureService implements AutoCloseable {
             RenderResult result;
             try {
                 long started = System.nanoTime();
-                ServerSceneRenderer.Rendered rendered = ServerSceneRenderer.render(scene);
+                ServerSceneRenderer.Rendered rendered = ServerSceneRenderer.render(scene, pending.profile());
                 byte[] png = encodePng(ServerSceneRenderer.upscale(
                         rendered.image(), settings.serverRendererUpscale()));
                 ImageSanitizer.SanitizedImage image = ImageSanitizer.sanitize(png, "image/png", settings);
@@ -246,7 +247,7 @@ final class ServerCaptureService implements AutoCloseable {
         scheduledPlayers.clear();
     }
 
-    private record PendingCapture(UUID playerId, UUID cameraId, long cameraRevision) {
+    private record PendingCapture(UUID playerId, UUID cameraId, long cameraRevision, PhotoProfile profile) {
     }
 
     private record RenderResult(boolean rendered, byte[] mapPixels, int imageBytes, long elapsedMillis,

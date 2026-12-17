@@ -1,15 +1,29 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.PhotoProfile.Lens;
+import java.util.Map;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 
 /** 只在 CE 就绪后建立模板。签名、修订号等动态字段仍由 CameraService 维护。 */
-record CameraItems(ItemStack camera, ItemStack broken, ItemStack film) {
+record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens, ItemStack> lenses) {
     static CameraItems load() {
         return new CameraItems(load("camera", Material.SPYGLASS), load("camera_broken", Material.SPYGLASS),
-                load("film_roll", Material.PAPER));
+                load("film_roll", Material.PAPER), Map.of(
+                        Lens.AMBER, load("lens_amber", Material.GLASS_PANE),
+                        Lens.SILVER, load("lens_silver", Material.GLASS_PANE),
+                        Lens.POLAR, load("lens_polar", Material.GLASS_PANE),
+                        Lens.FADE, load("lens_fade", Material.GLASS_PANE)));
+    }
+
+    Lens lens(ItemStack item) {
+        if (item == null || item.getType() != Material.GLASS_PANE) return Lens.CLEAR;
+        for (var entry : lenses.entrySet()) {
+            if (matches(item, entry.getValue())) return entry.getKey();
+        }
+        return Lens.CLEAR;
     }
 
     private static ItemStack load(String name, Material material) {

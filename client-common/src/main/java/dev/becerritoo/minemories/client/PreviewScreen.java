@@ -2,6 +2,7 @@ package dev.becerritoo.minemories.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.becerritoo.minemories.client.net.NetworkBridge;
+import dev.becerritoo.minemories.common.PhotoProfile;
 import java.nio.file.Path;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -23,6 +24,8 @@ public final class PreviewScreen extends Screen {
     private static final int PANEL_PADDING = 12;
     private static final int CONTROLS_HEIGHT = 118;
     private final PhotoData photo;
+    private final PhotoData negative;
+    private final PhotoProfile profile;
     private final NativeImage image;
     private EditBox caption;
     private Checkbox coordinates;
@@ -51,7 +54,14 @@ public final class PreviewScreen extends Screen {
     private int controlsTop;
 
     public PreviewScreen(PhotoData photo, NativeImage image) {
+        this(photo, image, photo, PhotoProfile.CLEAR, "");
+    }
+
+    PreviewScreen(PhotoData photo, NativeImage image, PhotoData negative, PhotoProfile profile, String caption) {
         super(Component.literal("Minemories"));
+        this.negative = negative;
+        this.profile = profile;
+        this.captionDraft = caption;
         this.photo = photo;
         this.image = image;
     }
@@ -91,6 +101,10 @@ public final class PreviewScreen extends Screen {
                 .bounds(panelLeft + panelWidth - 25, panelTop + 4, 20, 20).build());
 
         if (photo.cameraCapture()) {
+            addRenderableWidget(Button.builder(Component.literal("Lab"), button -> {
+                if (uploading) return;
+                minecraft.gui.setScreen(new DarkroomScreen(negative, profile, photo, caption.getValue()));
+            }).bounds(panelLeft + 119, panelTop + 4, panelWidth - 246, 20).build());
             previewModeButton = addRenderableWidget(Button.builder(previewModeText(), button -> {
                 showInstax = !showInstax;
                 button.setMessage(previewModeText());
@@ -282,7 +296,7 @@ public final class PreviewScreen extends Screen {
     }
 
     private Component previewModeText() {
-        return Component.literal(showInstax ? "Vista: Instax" : "Vista: Original");
+        return Component.literal(showInstax ? "Vista: Instax" : "Vista: Foto");
     }
 
     private void requestInstaxPreview() {
@@ -334,7 +348,7 @@ public final class PreviewScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        context.centeredText(font, title, width / 2, panelTop + 8, 0xffffff);
+        if (!photo.cameraCapture()) context.centeredText(font, title, width / 2, panelTop + 8, 0xffffff);
         int availableWidth = Math.max(1, panelWidth - PANEL_PADDING * 2);
         int availableHeight = Math.max(1, controlsTop - panelTop - 32);
         if (showInstax) {

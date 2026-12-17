@@ -1,0 +1,197 @@
+package dev.becerritoo.minemories.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.becerritoo.minemories.common.PhotoProfile;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+/** 数码暗房：同一底片的 A/B 对照、亮度分布与半档曝光补偿。 */
+final class DarkroomScreen extends Screen {
+    private static final Identifier PROOF = Identifier.fromNamespaceAndPath("minemories", "darkroom");
+    private static final int GOLD = 0xfff6bd65;
+    private final PhotoData negative;
+    private final PhotoData previous;
+    private final String caption;
+    private final PhotoProfile initial;
+    private final int[] histogram = new int[64];
+    private PhotoProfile profile;
+    private BufferedImage proof;
+    private int left, top, w, h, controls;
+    private boolean original, registered, busy, loading;
+    private String message = "Cargando…";
+    private Button compare, grain, vignette, apply;
+
+    DarkroomScreen(PhotoData negative, PhotoProfile profile, PhotoData previous, String caption) {
+        super(Component.literal("MINEMORIES   /   LAB"));
+        this.negative = negative;
+        this.previous = previous;
+        this.caption = caption;
+        this.profile = this.initial = profile;
+    }
+
+    @Override protected void init() {
+        w = Math.min(620, width - 12);
+        h = Math.min(370, height - 12);
+        left = (width - w) / 2;
+        top = (height - h) / 2;
+        controls = left + w - 134;
+        int y = top + 36;
+        dial(y, step -> change(profile.ev() + step, profile.warmth(), profile.grain(), profile.vignette()));
+        dial(y + 25, step -> change(profile.ev(), profile.warmth() + step, profile.grain(), profile.vignette()));
+        grain = button("", controls, y + 50, 124, () -> change(profile.ev(), profile.warmth(),
+                (profile.grain() + 1) % 3, profile.vignette()));
+        vignette = button("", controls, y + 73, 124, () -> change(profile.ev(), profile.warmth(),
+                profile.grain(), !profile.vignette()));
+        compare = button("", controls, y + 96, 124, () -> { original = !original; update(); });
+        button("Restablecer", controls, y + 119, 124, () -> {
+            profile = PhotoProfile.fromToken(negative.cameraCaptureToken());
+            original = false;
+            update();
+        });
+        button(previous == null ? "Cancelar" : "Volver", left + 10, top + h - 28, 76, this::onClose);
+        apply = button("Revelar", controls, top + h - 28, 124, this::develop);
+        update();
+        if (proof == null && !loading) {
+            loading = true;
+            CompletableFuture.supplyAsync(() -> PhotoLab.proof(negative)).whenComplete((image, error) ->
+                    minecraft.execute(() -> {
+                        if (minecraft.gui.screen() != this) return;
+                        loading = false;
+                        proof = image;
+                        if (error != null) message = "Error de vista previa";
+                        update();
+                    }));
+        }
+    }
+
+    private Button button(String text, int x, int y, int width, Runnable action) {
+        return addRenderableWidget(Button.builder(Component.literal(text), b -> {
+            if (!busy) action.run();
+        }).bounds(x, y, width, 19).build());
+    }
+
+    private void dial(int y, java.util.function.IntConsumer turn) {
+        button("-", controls, y, 22, () -> turn.accept(-1));
+        button("+", controls + 102, y, 22, () -> turn.accept(1));
+    }
+
+    private void change(int ev, int warmth, int amount, boolean corners) {
+        profile = new PhotoProfile(initial.lens(), Math.clamp(ev, -4, 4), Math.clamp(warmth, -2, 2), amount, corners);
+        original = false;
+        update();
+    }
+
+    private void update() {
+        compare.setMessage(Component.literal(original ? "B  /  Ver ajuste" : "A  /  Ver original"));
+        grain.setMessage(Component.literal("Grano : " + profile.grain()));
+        vignette.setMessage(Component.literal("Viñeta : " + (profile.vignette() ? "Sí" : "No")));
+        apply.active = !busy && !original;
+        if (proof == null) return;
+        int pw = proof.getWidth(), ph = proof.getHeight();
+        BufferedImage copy = new BufferedImage(pw, ph, BufferedImage.TYPE_INT_RGB);
+        copy.setData(proof.getRaster());
+        if (!original) profile.develop(copy);
+        Arrays.fill(histogram, 0);
+        NativeImage pixels = new NativeImage(pw, ph, false);
+        for (int y = 0; y < ph; y++) {
+            for (int x = 0; x < pw; x++) {
+                int rgb = copy.getRGB(x, y);
+                pixels.setPixel(x, y, rgb);
+                int luma = 54 * ((rgb >> 16) & 255) + 183 * ((rgb >> 8) & 255) + 19 * (rgb & 255);
+                histogram[luma >> 10]++;
+            }
+        }
+        releaseProof();
+        minecraft.getTextureManager().register(PROOF, new DynamicTexture(() -> "Minemories lab", pixels));
+        registered = true;
+    }
+
+    private void develop() {
+        busy = true;
+        apply.active = false;
+        PhotoProfile selected = profile;
+        CompletableFuture.supplyAsync(() -> PhotoLab.develop(negative, selected)).whenComplete((result, error) ->
+                minecraft.execute(() -> {
+                    if (minecraft.gui.screen() != this) return;
+                    busy = false;
+                    if (error != null) failure();
+                    else show(result, selected);
+                }));
+    }
+
+    private void show(PhotoData result, PhotoProfile selected) {
+        try {
+            NativeImage image = NativeImage.read(result.pngBytes());
+            minecraft.gui.setScreen(new PreviewScreen(result, image, negative, selected, caption));
+        } catch (IOException error) {
+            failure();
+        }
+    }
+
+    private void failure() {
+        apply.active = true;
+        apply.setMessage(Component.literal("Error · reintentar"));
+    }
+
+    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        g.fill(0, 0, width, height, 0xc4070b11);
+        g.fill(left, top, left + w, top + h, 0xff11181e);
+        g.fill(left, top, left + w, top + 2, GOLD);
+        g.fill(controls - 9, top + 26, left + w, top + h - 36, 0xff202a32);
+    }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        int center = controls + 62;
+        g.text(font, title, left + 10, top + 11, GOLD);
+        g.centeredText(font, Component.literal(original ? "A   /   Original" : "B   /   " + profile.lens().title),
+                center, top + 11, 0xffa5dddc);
+        g.centeredText(font, Component.literal(profile.exposure()), center, top + 42, GOLD);
+        g.centeredText(font, Component.literal("WB  " + (profile.warmth() > 0 ? "+" : "") + profile.warmth()),
+                center, top + 67, 0xffb3dcec);
+        int area = controls - left - 28;
+        int mid = left + 10 + area / 2;
+        int base = top + h - 42;
+        if (registered) {
+            int pw = proof.getWidth(), ph = proof.getHeight();
+            int available = h - 104;
+            double ratio = Math.min(area / (double) pw, available / (double) ph);
+            int dw = Math.max(1, (int) (pw * ratio)), dh = Math.max(1, (int) (ph * ratio));
+            int x = mid - dw / 2, y = top + 28 + (available - dh) / 2;
+            g.fill(x - 1, y - 1, x + dw + 1, y + dh + 1, 0xff776950);
+            g.blit(RenderPipelines.GUI_TEXTURED, PROOF, x, y, 0, 0, dw, dh, pw, ph, pw, ph);
+            int peak = Arrays.stream(histogram).max().orElse(1);
+            for (int i = 0; i < 64; i++) {
+                int bar = (int) (24 * Math.sqrt(histogram[i] / (double) peak));
+                int start = left + 10;
+                g.fill(start + i * area / 64, base - bar, start + (i + 1) * area / 64, base,
+                        i == 0 || i == 63 ? 0xffef785d : 0xff82b6bb);
+            }
+        } else g.centeredText(font, Component.literal(message), mid, top + h / 2, 0xffeeeeee);
+        g.text(font, Component.literal(busy ? "Revelando…" : negative.width() + " × " + negative.height()),
+                left + 92, top + h - 22, GOLD);
+        super.extractRenderState(g, mx, my, delta);
+    }
+
+    @Override public void onClose() {
+        if (busy) return;
+        if (previous != null) show(previous, initial);
+        else super.onClose();
+    }
+
+    @Override public boolean isPauseScreen() { return false; }
+    @Override public void removed() { releaseProof(); }
+
+    private void releaseProof() {
+        if (registered) minecraft.getTextureManager().release(PROOF);
+        registered = false;
+    }
+}

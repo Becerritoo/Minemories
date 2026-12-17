@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.PhotoProfile;
 import dev.becerritoo.minemories.common.MapPaletteCodec;
 import org.bukkit.ChunkSnapshot;
 import org.bukkit.Material;
@@ -85,6 +86,10 @@ final class ServerSceneRenderer {
 
     /** 对快照逐像素投射射线，再结合深度绘制实体并生成地图。 */
     static Rendered render(Scene scene) {
+        return render(scene, PhotoProfile.CLEAR);
+    }
+
+    static Rendered render(Scene scene, PhotoProfile profile) {
         BufferedImage photograph = new BufferedImage(IMAGE_WIDTH, IMAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
         double[] depth = new double[IMAGE_WIDTH * IMAGE_HEIGHT];
         double tanVertical = Math.tan(Math.toRadians(70.0 / 2.0));
@@ -110,6 +115,7 @@ final class ServerSceneRenderer {
         }
         accentTerrainEdges(photograph, depth);
         drawEntities(scene, photograph, depth, tanHorizontal, tanVertical);
+        profile.develop(photograph);
 
         BufferedImage instax = new BufferedImage(MAP_SIZE, MAP_SIZE, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = instax.createGraphics();

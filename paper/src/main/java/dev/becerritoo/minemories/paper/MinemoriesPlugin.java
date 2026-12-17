@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.PhotoProfile;
 import dev.becerritoo.minemories.common.Protocol;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
@@ -333,12 +334,12 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
         return cameras;
     }
 
-    void requestServerCapture(Player player, CameraStore.CameraRecord camera) {
+    void requestServerCapture(Player player, CameraStore.CameraRecord camera, PhotoProfile profile) {
         if (serverCapture == null) {
             player.sendMessage("§eEl renderizador fotográfico del servidor no está disponible.");
             return;
         }
-        serverCapture.request(player, camera);
+        serverCapture.request(player, camera, profile);
     }
 
     boolean isAuthenticated(Player player) {

@@ -1,6 +1,7 @@
 package dev.becerritoo.minemories.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.becerritoo.minemories.common.PhotoProfile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -81,7 +82,13 @@ public final class CaptureManager {
                     image.close();
                     return;
                 }
-                client.gui.setScreen(new PreviewScreen(photo, image));
+                PhotoProfile profile = PhotoProfile.fromToken(token);
+                if (profile.equals(PhotoProfile.CLEAR)) {
+                    client.gui.setScreen(new PreviewScreen(photo, image));
+                } else {
+                    image.close();
+                    client.gui.setScreen(new DarkroomScreen(photo, profile, null, ""));
+                }
             });
         } catch (IOException exception) {
             image.close();

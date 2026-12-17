@@ -33,6 +33,13 @@ jobs:
           ce="build/release/minemories-craftengine-${version}.zip"
           test -s "$ce" || { echo "::error::文件缺失或为空：$ce"; exit 1; }
           unzip -t "$ce"
+          for lens in amber silver polar fade; do
+            root=minemories/resourcepack/assets/minemories
+            unzip -p "$ce" minemories/configuration/items.yml | grep -F "minemories:lens_$lens:"
+            for asset in items/lens_$lens.json models/item/lens_$lens.json textures/item/lens_$lens.png; do
+              unzip -p "$ce" "$root/$asset" | cmp - "resource-pack/assets/minemories/$asset"
+            done
+          done
           pack="build/release/minemories-resource-pack-${version}.zip"
           test -s "$pack" || { echo "::error::文件缺失或为空：$pack"; exit 1; }
 

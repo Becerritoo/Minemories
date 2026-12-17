@@ -4,9 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class CameraStoreTest {
     @TempDir
@@ -120,6 +123,38 @@ class CameraStoreTest {
             assertTrue(store.roll(firstRoll.id()).isEmpty());
             assertTrue(store.roll(secondRoll.id()).isPresent());
             assertEquals(2, store.remainingExposures(camera.id()));
+        }
+    }
+
+    @Test
+    void muralIsAtomicAndUndeliveredTilesSurviveRestart() {
+        UUID owner = UUID.randomUUID();
+        UUID photo = UUID.randomUUID();
+        byte[] pixels = new byte[128 * 128];
+        try (CameraStore store = new CameraStore(temporary.toFile())) {
+            store.savePrint(photo, 1, pixels);
+            store.saveRender(photo, 2, new byte[256 * 256]);
+            var tiles = new java.util.ArrayList<CameraStore.PrintRecord>();
+            for (int i = 0; i < 4; i++) {
+                tiles.add(new CameraStore.PrintRecord(2 + i, photo, pixels, 2, i % 2, i / 2));
+            }
+            tiles.set(3, new CameraStore.PrintRecord(2, photo, pixels, 2, 1, 1));
+            assertThrows(IllegalStateException.class, () -> store.consumeOriginal(1, tiles, owner, "Foto"));
+            assertEquals(1, store.prints().size());
+            assertTrue(store.print(1).isPresent());
+            assertTrue(store.render(photo, 2).isPresent());
+            assertTrue(store.pendingTiles(owner).isEmpty());
+            tiles.set(3, new CameraStore.PrintRecord(5, photo, pixels, 2, 1, 1));
+            assertTrue(store.consumeOriginal(1, tiles, owner, "Foto").consumed());
+            assertFalse(store.consumeOriginal(1, tiles, owner, "Foto").consumed());
+            store.acknowledgeTiles(owner, List.of(2, 3));
+        }
+        try (CameraStore store = new CameraStore(temporary.toFile())) {
+            assertEquals(4, store.prints().size());
+            assertTrue(store.render(photo, 2).isEmpty());
+            assertEquals(List.of(4, 5), store.pendingTiles(owner).stream().map(CameraStore.PendingTile::mapId).toList());
+            store.acknowledgeTiles(owner, List.of(4, 5));
+            assertTrue(store.pendingTiles(owner).isEmpty());
         }
     }
 }

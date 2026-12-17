@@ -4,7 +4,6 @@ import dev.becerritoo.minemories.common.Protocol;
 import dev.becerritoo.minemories.common.MapPaletteCodec;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -21,7 +20,7 @@ final class MinecraftUploadService implements AutoCloseable {
     private final TicketService tickets;
     private final UploadRateLimiter rateLimiter;
     private final DiscordDelivery discord;
-    /** 从接收首包到异步处理结束期间占用的并发名额。 */
+    /** 从接收首包到主线程交付结束期间占用的并发名额。 */
     private final Semaphore activeSlots;
     private final Map<UUID, IncomingUpload> incoming = new HashMap<>();
     private volatile boolean closed;
@@ -78,7 +77,7 @@ final class MinecraftUploadService implements AutoCloseable {
         }
         byte[] instaxPixels = begin.instaxPixels();
         int muralBytes = begin.muralBytes();
-        boolean cameraCapture = ticket.reservation() != null;
+        boolean cameraCapture = ticket.capture() != null;
         if ((!cameraCapture && instaxPixels.length != 0)
                 || (!cameraCapture && muralBytes != 0)
                 || (cameraCapture && settings.serverRendererGiveMap()
@@ -114,7 +113,25 @@ final class MinecraftUploadService implements AutoCloseable {
             return;
         }
 
-        IncomingUpload upload = new IncomingUpload(begin.requestId(), ticket, caption,
+        UUID photoId = null;
+        if (cameraCapture) {
+            var capture = ticket.capture();
+            try {
+                var shot = plugin.cameras().reserveDirect(player, capture.cameraId(), capture.cameraRevision());
+                if (shot.isEmpty()) {
+                    activeSlots.release();
+                    sendResult(player, begin.requestId(), false, "La cámara cambió antes de la transferencia.");
+                    return;
+                }
+                photoId = shot.get().photoId();
+            } catch (RuntimeException error) {
+                activeSlots.release();
+                plugin.getLogger().warning("No se pudo reservar la fotografía: " + error.getMessage());
+                sendResult(player, begin.requestId(), false, "No se pudo verificar la cámara.");
+                return;
+            }
+        }
+        IncomingUpload upload = new IncomingUpload(begin.requestId(), ticket, photoId, caption,
                 begin.includeCoordinates() && settings.allowCoordinates(), begin.totalBytes(), begin.chunkCount(),
                 instaxPixels, muralBytes);
         incoming.put(player.getUniqueId(), upload);
@@ -145,98 +162,63 @@ final class MinecraftUploadService implements AutoCloseable {
     }
 
     private void process(IncomingUpload upload) {
+        CameraService cameras = plugin.cameras();
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            boolean success = false;
-            String message;
-            byte[] printPixels = null;
+            boolean print = upload.photoId != null && settings.serverRendererGiveMap();
+            boolean publish = upload.ticket.publishToDiscord();
+            DiscordDelivery.Result result;
             try {
                 ImageSanitizer.SanitizedImage image = ImageSanitizer.sanitize(
                         upload.imageBytes(), "image/jpeg", settings);
-                if (closed) {
-                    return;
+                if (closed) return;
+                if (print) {
+                    byte[] mural = upload.muralPixels();
+                    if (MapPaletteCodec.validMural(mural)) cameras.saveMural(upload.photoId, mural);
                 }
-                boolean stored = false;
-                if (upload.ticket.reservation() != null && plugin.cameras() != null) {
-                    stored = true;
-                    if (settings.serverRendererGiveMap() && MapPaletteCodec.valid(upload.instaxPixels)) {
-                        printPixels = upload.instaxPixels.clone();
-                        if (MapPaletteCodec.validMural(upload.muralPixels())) {
-                            plugin.cameras().saveMural(upload.ticket.reservation().photoId(),
-                                    upload.muralPixels());
-                        }
-                    }
-                }
-                DiscordDelivery.Result result;
-                if (upload.ticket.publishToDiscord()) {
-                    result = discord == null
-                            ? new DiscordDelivery.Result(false, "No hay destino de Discord disponible.")
-                            : discord.send(settings, upload.ticket, image, upload.caption, upload.includeCoordinates);
-                } else {
-                    result = new DiscordDelivery.Result(true, "");
-                }
-                success = result.success();
-                if (success && upload.ticket.publishToDiscord()) {
+                if (closed) return;
+                result = publish ? discord.send(settings, upload.ticket, image, upload.caption, upload.includeCoordinates)
+                        : new DiscordDelivery.Result(true, "");
+                if (publish && result.success()) {
                     plugin.getLogger().info("Fotografía de " + upload.ticket.playerName()
                             + " publicada: recibidos " + humanBytes(upload.imageBytes)
                             + ", enviados " + humanBytes(image.bytes().length)
                             + " mediante " + discord.description() + ".");
-                    message = stored ? "Instax impresa y publicada en Discord."
-                            : "Recuerdo publicado en Discord.";
-                } else if (success) {
-                    message = stored ? "Instax impresa." : "Fotografía procesada.";
-                } else {
-                    message = stored ? "Instax impresa, pero Discord respondió: " + result.reason()
-                            : result.reason();
                 }
-            } catch (IOException exception) {
-                message = exception.getMessage();
-            } catch (RuntimeException exception) {
-                plugin.getLogger().warning("No se pudo procesar una fotografía: " + exception.getMessage());
-                message = "No se pudo procesar la fotografía.";
-            } finally {
-                activeSlots.release();
+            } catch (IOException | RuntimeException error) {
+                plugin.getLogger().warning("No se pudo procesar una fotografía: " + error.getMessage());
+                if (!closed && plugin.isEnabled()) {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        activeSlots.release();
+                        if (!closed) sendResult(upload.ticket.playerId(), upload.requestId, false,
+                                "No se pudo procesar la fotografía.");
+                    });
+                }
+                return;
             }
-            if (!closed && plugin.isEnabled()) {
-                boolean finalSuccess = success;
-                String finalMessage = message == null || message.isBlank()
-                        ? "No se pudo publicar la fotografía." : message;
-                byte[] finalPrintPixels = printPixels;
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    if (finalPrintPixels != null && plugin.cameras() != null) {
-                        try {
-                            deliverPrint(upload.ticket, finalPrintPixels, upload.caption);
-                        } catch (RuntimeException exception) {
-                            plugin.getLogger().warning("La fotografía se procesó, pero no se pudo crear la Instax: "
-                                    + exception.getMessage());
-                        }
-                    }
-                    sendResult(upload.ticket.playerId(), upload.requestId, finalSuccess, finalMessage);
-                });
-            }
+            complete(upload, cameras, print, result);
         });
     }
 
-    private void deliverPrint(TicketService.PhotoTicket ticket, byte[] pixels, String caption) {
-        Player player = Bukkit.getPlayer(ticket.playerId());
-        org.bukkit.World world = Bukkit.getWorld(ticket.location().world());
-        if (world == null) {
-            plugin.getLogger().warning("No se pudo crear la Instax: el mundo ya no está disponible.");
-            return;
-        }
-        ItemStack print = plugin.cameras().createPrint(world, ticket.reservation().photoId(),
-                pixels, ticket.playerName(), caption);
-        if (player != null && player.isOnline()) {
-            Map<Integer, ItemStack> remaining = player.getInventory().addItem(print);
-            remaining.values().forEach(item -> world.dropItemNaturally(player.getLocation(), item));
-        } else {
-            int chunkX = ticket.location().x() >> 4;
-            int chunkZ = ticket.location().z() >> 4;
-            if (world.isChunkLoaded(chunkX, chunkZ)) {
-                org.bukkit.Location location = new org.bukkit.Location(world, ticket.location().x() + 0.5,
-                        ticket.location().y() + 0.5, ticket.location().z() + 0.5);
-                world.dropItemNaturally(location, print);
+    private void complete(IncomingUpload upload, CameraService cameras, boolean print, DiscordDelivery.Result result) {
+        if (closed || !plugin.isEnabled()) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            try {
+                if (closed || !plugin.isEnabled()) return;
+                var ticket = upload.ticket;
+                boolean delivered = false;
+                if (print) {
+                    var at = ticket.location();
+                    var world = Bukkit.getWorld(at.world());
+                    delivered = world != null && cameras.deliverPrint(Bukkit.getPlayer(ticket.playerId()),
+                            new org.bukkit.Location(world, at.x() + 0.5, at.y() + 0.5, at.z() + 0.5),
+                            upload.photoId, upload.instaxPixels, ticket.playerName(), upload.caption);
+                }
+                DeliveryResult status = DeliveryResult.of(print, delivered, ticket.publishToDiscord(), result);
+                sendResult(ticket.playerId(), upload.requestId, status.success(), status.message());
+            } finally {
+                activeSlots.release();
             }
-        }
+        });
     }
 
     private void timeout(UUID playerId, IncomingUpload expected) {
@@ -297,6 +279,7 @@ final class MinecraftUploadService implements AutoCloseable {
     private static final class IncomingUpload {
         private final long requestId;
         private final TicketService.PhotoTicket ticket;
+        private final UUID photoId;
         private final String caption;
         private final boolean includeCoordinates;
         private final byte[] bytes;
@@ -307,11 +290,12 @@ final class MinecraftUploadService implements AutoCloseable {
         private int nextChunk;
         private int receivedBytes;
 
-        private IncomingUpload(long requestId, TicketService.PhotoTicket ticket, String caption,
+        private IncomingUpload(long requestId, TicketService.PhotoTicket ticket, UUID photoId, String caption,
                                boolean includeCoordinates, int imageBytes, int chunkCount, byte[] instaxPixels,
                                int muralBytes) {
             this.requestId = requestId;
             this.ticket = ticket;
+            this.photoId = photoId;
             this.caption = caption;
             this.includeCoordinates = includeCoordinates;
             this.bytes = new byte[imageBytes + muralBytes];

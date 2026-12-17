@@ -27,7 +27,7 @@ final class TicketService {
     }
 
     IssuedTicket issue(Player player, int lifetimeSeconds, String discordId, boolean publishToDiscord,
-                       CameraService.CaptureReservation reservation) {
+                       CameraService.CaptureSession capture) {
         purgeExpired();
         byte[] secret = new byte[32];
         random.nextBytes(secret);
@@ -37,7 +37,7 @@ final class TicketService {
         var snapshot = new LocationSnapshot(location.getWorld().getName(), location.getBlockX(),
                 location.getBlockY(), location.getBlockZ());
         var ticket = new PhotoTicket(player.getUniqueId(), player.getName(), expiresAt, snapshot, discordId,
-                player.hasPermission("minemories.bypass.cooldown"), publishToDiscord, reservation);
+                player.hasPermission("minemories.bypass.cooldown"), publishToDiscord, capture);
         String previous = tokenByPlayer.put(player.getUniqueId(), token);
         if (previous != null) {
             tickets.remove(previous);
@@ -84,10 +84,10 @@ final class TicketService {
     record IssuedTicket(String token, PhotoTicket ticket) {
     }
 
-    /** 授权时保存的玩家与位置快照，实体相机还会关联一次曝光记录。 */
+    /** 授权时保存的玩家与位置快照，实体相机仅绑定拍摄会话，不扣曝光。 */
     record PhotoTicket(UUID playerId, String playerName, long expiresAtEpochMillis,
                        LocationSnapshot location, String discordId, boolean bypassCooldown,
-                       boolean publishToDiscord, CameraService.CaptureReservation reservation) {
+                       boolean publishToDiscord, CameraService.CaptureSession capture) {
     }
 
     record LocationSnapshot(String world, int x, int y, int z) {

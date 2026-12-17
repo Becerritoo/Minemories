@@ -1,7 +1,11 @@
 package dev.becerritoo.minemories.paper;
 
 import dev.becerritoo.minemories.common.Protocol;
+import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
+import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -24,6 +28,7 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
     private final UploadRateLimiter rateLimiter = new UploadRateLimiter();
     private final DiscordWebhook webhook = new DiscordWebhook();
     private Settings settings;
+    private CameraItems items;
     private MinecraftUploadService uploadService;
     private DiscordSrvBridge discordSrv;
     private DiscordDelivery discordDelivery;
@@ -47,8 +52,28 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
             command.setExecutor(handler);
             command.setTabCompleter(handler);
         }
-        reloadServices();
-        startCameraService();
+        reloadAll();
+        // 若 CE 在本插件之前已完成加载，不必等管理员再次重载资源包。
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (items == null) refreshCraftEngineItems(false);
+        });
+    }
+
+    @EventHandler
+    public void onCraftEngineReady(CraftEngineReloadEvent event) {
+        refreshCraftEngineItems(true);
+    }
+
+    private void refreshCraftEngineItems(boolean reloaded) {
+        try {
+            if (!reloaded && CraftEngineItems.byId("minemories:camera") == null) return;
+            CameraItems candidate = CameraItems.load();
+            items = candidate;
+            if (cameras != null) cameras.refreshItems(candidate);
+            else if (uploadReady()) startCameraService();
+        } catch (RuntimeException | LinkageError error) {
+            getLogger().severe("CraftEngine: " + error.getMessage() + ". Revisa el paquete y usa /ce reload all.");
+        }
     }
 
     @Override
@@ -61,25 +86,36 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
     }
 
-    void reloadAll() {
+    boolean reloadAll() {
+        YamlConfiguration config = new YamlConfiguration();
+        try {
+            config.load(new java.io.File(getDataFolder(), "config.yml"));
+        } catch (java.io.IOException | InvalidConfigurationException error) {
+            getLogger().severe("No se pudo leer config.yml: " + error.getMessage());
+            return false;
+        }
+        Settings candidate = Settings.load(config);
+        if (candidate.validationError() != null) {
+            getLogger().warning("Revisa config.yml: " + candidate.validationError());
+            return false;
+        }
+        if (activeTransfers() > 0 || (serverCapture != null && serverCapture.busy())) {
+            getLogger().warning("Hay fotografías en curso. Espera a que finalicen antes de recargar.");
+            return false;
+        }
         stopUploadService();
         stopCameraService();
         tickets.clear();
-        reloadConfig();
+        settings = candidate;
         reloadServices();
-        startCameraService();
+        if (items != null) startCameraService();
+        return true;
     }
 
     private void reloadServices() {
-        settings = Settings.load(getConfig());
         discordSrv = new DiscordSrvBridge(getServer().getPluginManager(), getLogger(),
                 settings.discordSrvChannelId());
         authMe = new AuthMeBridge(getServer().getPluginManager(), getLogger());
-        String error = settings.validationError();
-        if (error != null) {
-            getLogger().warning("Minemories no está listo: " + error + ". Revisa config.yml.");
-            return;
-        }
         if (discordSrv.detected()) {
             if (!discordSrv.deliveryAvailable()) {
                 getLogger().warning("Minemories no está listo: " + discordSrv.deliveryError()
@@ -106,7 +142,9 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
             return;
         }
         try {
-            cameras = new CameraService(this);
+            // 驱动在部分插件类加载器里不会被 DriverManager 自动发现。
+            Class.forName("org.sqlite.JDBC");
+            cameras = new CameraService(this, items);
             getServer().getPluginManager().registerEvents(cameras, this);
             if (settings.serverRendererEnabled()) {
                 serverCapture = new ServerCaptureService(this, settings, cameras, rateLimiter, discordDelivery);
@@ -114,8 +152,11 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
             getLogger().info("Cámaras físicas activas: " + settings.cameraDurability()
                     + " disparos base, rollos y protección contra duplicados; captura="
                     + settings.cameraCaptureMode() + ".");
+        } catch (ClassNotFoundException | LinkageError error) {
+            stopCameraService();
+            getLogger().severe("Comprueba SQLite JDBC y CraftEngine 26.11: " + error);
         } catch (RuntimeException exception) {
-            cameras = null;
+            stopCameraService();
             getLogger().severe("No se pudo iniciar el sistema de cámaras: " + exception.getMessage());
         }
     }
@@ -174,7 +215,7 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
         }
     }
 
-    /** 核对玩家状态；实体相机先结算曝光，再签发带有位置快照的上传票据。 */
+    /** 核对玩家状态；票据仅绑定会话，传输获准后才结算曝光。 */
     private Protocol.TicketResponse issueTicket(Player player, Protocol.TicketRequest request) {
         long requestId = request.requestId();
         if (uploadService == null) {
@@ -199,23 +240,23 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
         if (request.publishToDiscord() && discordDelivery == null) {
             return Protocol.TicketResponse.denied(requestId, "No hay un destino de Discord disponible.");
         }
-        CameraService.CaptureReservation reservation = null;
+        CameraService.CaptureSession capture = null;
         if (request.cameraCapture()) {
             if (cameras == null) {
                 return Protocol.TicketResponse.denied(requestId, "El sistema de cámaras no está disponible.");
             }
-            var reserved = cameras.reserve(player, request.captureToken());
-            if (reserved.isEmpty()) {
+            var authorized = cameras.authorize(player, request.captureToken());
+            if (authorized.isEmpty()) {
                 return Protocol.TicketResponse.denied(requestId,
                         "La activación de la cámara venció o el objeto ya no es válido.");
             }
-            reservation = reserved.get();
+            capture = authorized.get();
         } else if (settings.requireCameraForServer()) {
             return Protocol.TicketResponse.denied(requestId,
                     "Usa una cámara Minemories con un rollo cargado para fotografiar.");
         }
         TicketService.IssuedTicket issued = tickets.issue(player, settings.ticketLifetimeSeconds(), discordId,
-                request.publishToDiscord(), reservation);
+                request.publishToDiscord(), capture);
         return new Protocol.TicketResponse(
                 requestId,
                 true,

@@ -14,9 +14,9 @@
 
 |使用场景|安装方式|可用能力|
 |---|---|---|
-|服务器|将 `minemories-paper-<version>.jar` 放入 `plugins/` 并重启|相机、胶卷、地图、服务端场景渲染、可选 Discord 发布|
+|服务器|安装 CraftEngine 26.11、此分支的 Paper JAR 和 [CE 内容包](docs/GUIDE.md#craftengine)|相机、胶卷、地图、服务端场景渲染、可选 Discord 发布|
 |玩家希望拍下真实视角|按加载器选 **一个** Fabric、Forge 或 NeoForge 客户端 JAR 放入 `mods/`；Fabric 还需 Fabric API|预览、标题、本地 PNG、Instax 编辑器及可放大的实体相机照片|
-|玩家不装模组|服务器保留 Paper 代拍，按需分发资源包|用已加载的场景近似成像，不含客户端光影或编辑界面。经 Geyser 接入的 Bedrock 客户端需另行验证|
+|玩家不装模组|服务器保留 Paper 代拍，由 CraftEngine 分发合并后的资源包|用已加载的场景近似成像，不含客户端光影或编辑界面。经 Geyser 接入的 Bedrock 客户端需另行验证|
 
 上游下载：[Hangar（Paper）](https://hangar.papermc.io/Becerritoo/Minemories) · [Modrinth](https://modrinth.com/project/minemories) · [GitHub Releases（含资源包和校验和）](https://github.com/Becerritoo/Minemories/releases)。下载前核对游戏版本、加载器及插件版本。
 
@@ -34,7 +34,7 @@
 - [开发与贡献](CONTRIBUTING.md) · [版本策略](VERSIONING.md) · [中文更新日志](CHANGELOG.zh-CN.md)
 - [P0–P3 审查报告](docs/AUDIT.md) · [本地化清单与验证记录](docs/LOCALIZATION.md)
 
-推荐使用 [GitHub Actions → CI](https://github.com/GoldenCarrotMCS/Minemories/actions/workflows/ci.yml) 云端构建，无需本地安装 JDK。推送到 `main` 或提交 PR 时自动运行，也可在该页面选择 **Run workflow** 手动构建。成功后在运行详情的 **Artifacts** 下载 `minemories-<提交 SHA>`，内含四个 JAR 和资源包 ZIP。详见[云端构建说明](CONTRIBUTING.md#云端构建)。
+推荐使用 [GitHub Actions → CI](https://github.com/GoldenCarrotMCS/Minemories/actions/workflows/ci.yml) 云端构建，无需本地安装 JDK。推送到 `main` 或提交 PR 时自动运行，也可在该页面选择 **Run workflow** 手动构建。成功后在运行详情的 **Artifacts** 下载 `minemories-<提交 SHA>`，内含四个 JAR、CraftEngine 内容包和独立资源包 ZIP。详见[云端构建说明](CONTRIBUTING.md#云端构建)。
 
 如需在本地复现，可使用 JDK 25 和仓库自带的 Gradle Wrapper：
 

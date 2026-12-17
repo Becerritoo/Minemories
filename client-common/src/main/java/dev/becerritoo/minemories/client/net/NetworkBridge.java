@@ -421,6 +421,7 @@ public final class NetworkBridge {
             }
             outgoingTransfer = null;
         }
+        transfer.upload.serverMessage = result.message();
         destinationComplete(transfer.upload, "servidor", result.success(), result.message(),
                 transfer.ticket.cooldownSeconds());
     }
@@ -483,10 +484,10 @@ public final class NetworkBridge {
 
         boolean success = upload.successfulDestinations == upload.expectedDestinations;
         String message;
-        if (success) {
-            message = upload.expectedDestinations == 1
-                    ? (upload.sendServer && !upload.publishToServer
-                    ? "Instax impresa." : "Recuerdo publicado en Discord.")
+        if (upload.expectedDestinations == 1 && upload.serverMessage != null && !upload.serverMessage.isBlank()) {
+            message = upload.serverMessage;
+        } else if (success) {
+            message = upload.expectedDestinations == 1 ? "Recuerdo publicado en Discord."
                     : "Fotografía enviada a " + upload.expectedDestinations + " destinos.";
         } else if (upload.successfulDestinations > 0) {
             message = "Fotografía enviada a " + upload.successfulDestinations + " de "
@@ -494,6 +495,9 @@ public final class NetworkBridge {
         } else {
             message = "No se pudo publicar la fotografía"
                     + (upload.firstFailure == null ? "." : ": " + upload.firstFailure);
+        }
+        if (upload.expectedDestinations > 1 && upload.successfulDestinations > 0 && upload.serverMessage != null) {
+            message += " " + upload.serverMessage;
         }
         upload.callback.complete(success, message);
     }
@@ -584,6 +588,7 @@ public final class NetworkBridge {
         private int successfulDestinations;
         private int cooldownSeconds;
         private String firstFailure;
+        private String serverMessage;
 
         private QueuedUpload(PhotoData photo, String caption, boolean coordinates, UploadCallback callback,
                              boolean sendServer, boolean publishToServer,

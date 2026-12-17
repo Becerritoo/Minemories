@@ -6,14 +6,12 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -27,7 +25,7 @@ final class ServerCaptureService implements AutoCloseable {
     private final ArrayDeque<PendingCapture> queue = new ArrayDeque<>();
     private final Set<UUID> scheduledPlayers = new HashSet<>();
     private boolean active;
-    private boolean closed;
+    private volatile boolean closed;
 
     ServerCaptureService(MinemoriesPlugin plugin, Settings settings, CameraService cameras,
                          UploadRateLimiter rateLimiter, DiscordDelivery discord) {
@@ -138,12 +136,13 @@ final class ServerCaptureService implements AutoCloseable {
                 byte[] png = encodePng(ServerSceneRenderer.upscale(
                         rendered.image(), settings.serverRendererUpscale()));
                 ImageSanitizer.SanitizedImage image = ImageSanitizer.sanitize(png, "image/png", settings);
+                if (closed) return;
                 DiscordDelivery.Result delivery = publish
                         ? discord.send(settings, new TicketService.PhotoTicket(
                                 pending.playerId(), playerName,
                                 System.currentTimeMillis() + settings.ticketLifetimeSeconds() * 1000L,
                                 locationSnapshot, discordId,
-                                bypassCooldown, true, shot),
+                                bypassCooldown, true, null),
                         image, "", false)
                         : new DiscordDelivery.Result(true, "");
                 long elapsedMillis = (System.nanoTime() - started) / 1_000_000L;
@@ -153,6 +152,7 @@ final class ServerCaptureService implements AutoCloseable {
                 result = new RenderResult(false, null, 0, 0, publish,
                         new DiscordDelivery.Result(false, safeMessage(exception)));
             }
+            if (closed || !plugin.isEnabled()) return;
             RenderResult completed = result;
             Bukkit.getScheduler().runTask(plugin, () -> complete(
                     pending, shot, worldId, location, playerName, completed));
@@ -174,31 +174,12 @@ final class ServerCaptureService implements AutoCloseable {
                         + result.delivery().reason());
                 return;
             }
-            if (settings.serverRendererGiveMap()) {
-                World world = Bukkit.getWorld(worldId);
-                if (world != null) {
-                    ItemStack print = cameras.createPrint(world, shot.photoId(),
-                            result.mapPixels(), playerName, "");
-                    if (player != null && player.isOnline()) {
-                        Map<Integer, ItemStack> remaining = player.getInventory().addItem(print);
-                        remaining.values().forEach(item -> world.dropItemNaturally(player.getLocation(), item));
-                    } else if (world.isChunkLoaded(location.getBlockX() >> 4, location.getBlockZ() >> 4)) {
-                        world.dropItemNaturally(location, print);
-                    }
-                }
-            }
-            String message;
-            if (result.published() && result.delivery().success()) {
-                message = "§aInstax impresa y publicada en Discord.";
-            } else if (result.published()) {
-                message = "§eInstax impresa, pero Discord respondió: "
-                        + result.delivery().reason();
-            } else {
-                message = "§aInstax impresa.";
-            }
-            if (player != null) {
-                player.sendMessage(message);
-            }
+            boolean print = settings.serverRendererGiveMap();
+            World world = Bukkit.getWorld(worldId);
+            boolean printed = print && world != null && cameras.deliverPrint(player, location, shot.photoId(),
+                    result.mapPixels(), playerName, "");
+            DeliveryResult status = DeliveryResult.of(print, printed, result.published(), result.delivery());
+            if (player != null) player.sendMessage((status.success() ? "§a" : "§e") + status.message());
             plugin.getLogger().info("Render fotográfico de " + playerName + ": "
                     + result.elapsedMillis() + " ms, " + humanBytes(result.imageBytes())
                     + (result.published() ? ", Discord=" + result.delivery().success() : "") + ".");
@@ -252,6 +233,10 @@ final class ServerCaptureService implements AutoCloseable {
 
     private static String humanBytes(int bytes) {
         return Math.max(1, Math.round(bytes / 1024.0f)) + "K";
+    }
+
+    boolean busy() {
+        return active || !queue.isEmpty();
     }
 
     @Override

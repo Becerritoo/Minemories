@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -33,52 +35,71 @@ public final class ClientConfig {
     public double instaxSaturation = 1.04;
     public boolean instaxDithering = true;
 
+    private transient Path savePath;
+
     static ClientConfig load() {
-        Path path = path();
-        if (Files.isRegularFile(path)) {
-            try {
-                ClientConfig loaded = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), ClientConfig.class);
-                if (loaded != null) {
-                    if (loaded.configVersion < 2) {
-                        loaded.maxUploadWidth = 1920;
-                        loaded.maxUploadHeight = 1080;
-                        loaded.jpegQuality = 0.95f;
-                        loaded.maxQueuedPhotos = 5;
-                    }
-                    if (loaded.configVersion < 3) {
-                        loaded.destinationMode = DestinationMode.AUTOMATIC;
-                        loaded.personalTargetFileBytes = 200 * 1024;
-                        loaded.personalCooldownSeconds = 3;
-                        loaded.personalWebhooks = new ArrayList<>();
-                    }
-                    if (loaded.configVersion < 4) {
-                        loaded.applyInstax(InstaxSettings.SHARP);
-                    }
-                    loaded.configVersion = 4;
-                    loaded.normalize();
-                    loaded.save();
-                    return loaded;
-                }
-            } catch (IOException | RuntimeException ignored) {
-            }
+        return load(MinemoriesClient.platform().configDirectory().resolve("minemories.json"));
+    }
+
+    static ClientConfig load(Path path) {
+        if (Files.notExists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            ClientConfig created = new ClientConfig();
+            created.savePath = path;
+            created.save();
+            return created;
         }
-        ClientConfig created = new ClientConfig();
-        created.save();
-        return created;
+        try {
+            ClientConfig loaded = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), ClientConfig.class);
+            if (loaded == null || loaded.configVersion > 4) {
+                throw new IOException("Unsupported configuration");
+            }
+            if (loaded.configVersion < 2) {
+                loaded.maxUploadWidth = 1920;
+                loaded.maxUploadHeight = 1080;
+                loaded.jpegQuality = 0.95f;
+                loaded.maxQueuedPhotos = 5;
+            }
+            if (loaded.configVersion < 3) {
+                loaded.destinationMode = DestinationMode.AUTOMATIC;
+                loaded.personalTargetFileBytes = 200 * 1024;
+                loaded.personalCooldownSeconds = 3;
+                loaded.personalWebhooks = new ArrayList<>();
+            }
+            if (loaded.configVersion < 4) {
+                loaded.applyInstax(InstaxSettings.SHARP);
+            }
+            boolean migrated = loaded.configVersion < 4;
+            loaded.normalize();
+            loaded.savePath = path;
+            if (migrated) loaded.save();
+            return loaded;
+        } catch (IOException | RuntimeException error) {
+            // 预览和编辑器还会自动保存。恢复原文件前，本次会话仅在内存中使用默认值。
+            System.getLogger("Minemories").log(System.Logger.Level.WARNING,
+                    "No se pudo leer " + path + "; restaura el archivo y reinicia. No se sobrescribirá.");
+            return new ClientConfig();
+        }
     }
 
     public synchronized void save() {
+        if (savePath == null) return;
         normalize();
-        Path path = path();
         try {
-            Files.createDirectories(path.getParent());
-            Files.writeString(path, GSON.toJson(this), StandardCharsets.UTF_8);
-        } catch (IOException ignored) {
+            Files.createDirectories(savePath.getParent());
+            Path temp = Files.createTempFile(savePath.getParent(), "minemories-", ".tmp");
+            try {
+                Files.writeString(temp, GSON.toJson(this), StandardCharsets.UTF_8);
+                try {
+                    Files.move(temp, savePath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(temp, savePath, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+        } catch (IOException error) {
+            System.getLogger("Minemories").log(System.Logger.Level.WARNING, "No se pudo guardar " + savePath, error);
         }
-    }
-
-    private static Path path() {
-        return MinemoriesClient.platform().configDirectory().resolve("minemories.json");
     }
 
     private void normalize() {

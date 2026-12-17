@@ -2,7 +2,16 @@ plugins {
     id "java-library"
 }
 
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri("https://repo.momirealms.net/releases/") } }
+        filter { includeGroup("net.momirealms") }
+    }
+}
+
 dependencies {
+    compileOnly("net.momirealms:craft-engine-core:26.11") { transitive = false }
+    compileOnly("net.momirealms:craft-engine-bukkit:26.11") { transitive = false }
     implementation project(":common")
     compileOnly "io.papermc.paper:paper-api:${paper_api_version}"
     testImplementation "io.papermc.paper:paper-api:${paper_api_version}"

@@ -4,6 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -25,21 +27,21 @@ final class PhotoStorage {
             try {
                 Files.createDirectories(directory);
                 String base = NAME.format(Instant.ofEpochMilli(photo.capturedAtEpochMillis()));
-                Path target = unique(directory, base);
-                Files.write(target, photo.pngBytes());
-                return target;
+                return writeUnique(directory, base, photo.pngBytes());
             } catch (IOException exception) {
                 throw new IllegalStateException(exception.getMessage(), exception);
             }
         }, Util.ioPool());
     }
 
-    private static Path unique(Path directory, String base) {
-        Path candidate = directory.resolve(base + ".png");
-        int suffix = 2;
-        while (Files.exists(candidate)) {
-            candidate = directory.resolve(base + '_' + suffix++ + ".png");
+    static Path writeUnique(Path directory, String base, byte[] bytes) throws IOException {
+        for (int suffix = 1; ; suffix++) {
+            Path target = directory.resolve(base + (suffix == 1 ? "" : "_" + suffix) + ".png");
+            try {
+                return Files.write(target, bytes, StandardOpenOption.CREATE_NEW);
+            } catch (FileAlreadyExistsException conflict) {
+                // 同秒保存的另一个任务已经占用该名称。
+            }
         }
-        return candidate;
     }
 }

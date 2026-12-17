@@ -96,7 +96,7 @@ string message
 
 ## 6 · 激活相机（Paper → 客户端）
 
-`encodeCameraTrigger` / `decodeCameraTrigger`。客户端收到后启动预览。剩余耐久和曝光反映激活时状态；正式结算发生在之后的预留阶段。
+`encodeCameraTrigger` / `decodeCameraTrigger`。客户端收到后启动预览。剩余耐久和曝光反映激活时状态；签发票据不扣曝光，正式结算发生在起始包通过检查、并发和冷却限制并复核主手之后。
 
 ```text
 u8 protocolVersion = 6

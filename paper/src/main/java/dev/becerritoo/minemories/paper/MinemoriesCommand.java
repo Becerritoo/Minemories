@@ -33,7 +33,10 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
         switch (subcommand) {
             case "status" -> status(sender);
             case "reload" -> {
-                plugin.reloadAll();
+                if (!plugin.reloadAll()) {
+                    sender.sendMessage("§cNo se recargó Minemories. Revisa la consola.");
+                    return true;
+                }
                 sender.sendMessage("§aMinemories recargado. Transporte Minecraft: "
                         + (plugin.uploadReady() ? "activo" : "inactivo"));
             }
@@ -49,6 +52,10 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§7Transporte Minecraft: " + (plugin.uploadReady() ? "§aactivo" : "§cinactivo")
                 + "§7 · transferencias activas: §f" + plugin.activeTransfers());
         Settings settings = plugin.settings();
+        if (settings == null) {
+            sender.sendMessage("§cRevisa config.yml y usa /minemories reload.");
+            return;
+        }
         sender.sendMessage("§7Imagen: §f" + settings.maxWidth() + "×" + settings.maxHeight()
                 + "§7 · objetivo: §f" + humanBytes(settings.targetFileBytes())
                 + "§7 · máximo: §f" + humanBytes(settings.maxFileBytes()));

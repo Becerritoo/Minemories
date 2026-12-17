@@ -6,7 +6,13 @@
 
 此分支面向 Minecraft Java 26.3 和 Java 25。四个 JAR 分开发放，在[上游版本页](https://github.com/Becerritoo/Minemories/releases)核对游戏版本和 SHA-256。不要把客户端 JAR 放进 Paper。
 
-1. 将 `minemories-paper-<version>.jar` 放入服务器 `plugins/`，重启一次，检查 `plugins/Minemories/config.yml`。已安装的服务器请对照[带中文注释的默认配置](../paper/src/main/resources/config.yml)手动合并，勿覆盖自己的设置。
+### CraftEngine
+
+CE 注册 `minemories:camera`、`minemories:camera_broken`、`minemories:film_roll`。必须通过原工作台配方或 `/minemories give` 生成带数据库身份和签名的物品；`/ce give` 只会给出外观模板。不要在 CE 中重复注册同一配方。旧物品在验证通过后接入 CE，不要手动改签名或数据库。
+
+本分支的 Paper 插件必须安装 [CraftEngine 26.11](https://github.com/Xiao-MoMi/craft-engine/releases)。升级前停服，成套备份世界、插件目录（含 `cameras.db` 及其 WAL、`security.yml`）。请使用本分支同一次构建的 Paper JAR 与 CE 包，而非上游旧包。
+
+1. 将 CE 插件放入 `plugins/`，解压 `minemories-craftengine-<version>.zip` 到 `plugins/CraftEngine/resources/`，确认 `minemories/pack.yml`、`minemories/configuration/items.yml` 和 `minemories/resourcepack/assets/` 同级归属。将 `minemories-paper-<version>.jar` 放入服务器 `plugins/`，重启一次，检查 `plugins/Minemories/config.yml`。已安装的服务器请对照[带中文注释的默认配置](../paper/src/main/resources/config.yml)手动合并，勿覆盖自己的设置。
 2. 不发布到 Discord 时，保持 webhook 为空、保留地图发放并关闭代拍自动发布。若已装 DiscordSRV，机器人仍可能用作客户端主动发布的目的地。下例是要合并的片段，**不要重复定义同名 YAML 节点**。
 
 ```yaml
@@ -31,7 +37,7 @@ camera:
 ```
 
 3. `AUTO` 优先选择监听通道的模组，否则代拍；`CLIENT` 要求兼容模组；`SERVER` 强制代拍。AUTO 回退和 SERVER 强制代拍都要确认渲染器可用。`give-map` 同时影响客户端实体相机。代拍逐张处理，仅取已加载区块，不能还原客户端光影、资源包和粒子特效。
-4. 运行 `/minemories reload`，再用 `/minemories status` 检查传输、发布目的地和相机状态。重载会重建服务，宜避开正在上传或拍摄的时段。原版 Java 客户端可使用服务器分发的 `minemories-resource-pack-<version>.zip`；模组已含模型。Bedrock 资源显示和按键映射需在实际 Geyser 环境核对。
+4. 运行 `/minemories reload`，再用 `/minemories status` 检查传输、发布目的地和相机状态。配置无效或拍摄传输尚未结束时重载会被拒绝。使用 `/ce reload all` 生成并按 CE 的托管设置分发合并包，客户端接受资源包。不要把 CE 内容包当作原版资源包直接发送，也不必重复推送独立 ZIP。模组仍含模型。Bedrock 资源显示和按键映射需在实际 Geyser 环境核对。
 5. 玩家按加载器选择 `minemories-fabric-<version>.jar`、`minemories-forge-<version>.jar` 或 `minemories-neoforge-<version>.jar` 放入 `mods/`。Fabric 另装 Fabric API。建议与 Paper 采用同一发行版本。
 
 **流量与画质**：默认 JPEG 目标 `200K`，允许 `64K`–`500K`。可填字节数或 `0.25M`、`200KiB` 等，K、KB、KiB 都按 1024 计算。目标是软限制，JPEG 硬上限固定 500 KiB；地图与壁画另计。默认最大 1920×1080，最多 2,073,600 像素，调高宽高时须同时检查像素上限。默认个人冷却 10 秒，全服每分钟 20 次，客户端上传并发 2。上传票据默认 30 秒，和编辑会话不是同一个期限。
@@ -56,7 +62,7 @@ camera:
 
 - 主手持相机，副手持胶卷，潜行右键装入；潜行左键取出最后装入且未用完的胶卷。默认可装三卷，先用最早装入的胶卷，最后一次曝光后自动消耗并换卷。
 - 按住右键举起相机，使用原版望远镜姿势。模组会去掉缩放与遮罩，左键按快门；无模组时松开右键。潜行松开可取消。附近玩家能听到快门并看到闪光。
-- 客户端编辑会话默认 15 分钟，可设 60–7200 秒；绑定玩家和相机修订号，断线失效。提交前保持原相机在主手。**曝光在预留时结算，并非等到收到地图才扣除。**
+- 客户端编辑会话默认 15 分钟，可设 60–7200 秒；绑定玩家和相机修订号，断线失效。上传开始前保持原相机在主手。**票据不扣曝光；通过上传开始检查后扣除，之后传输或发布失败不自动退款。**
 - 基础耐久 64。铁砧每个金锭默认恢复 8 点，耗费 `1 + 使用的金锭数` 级经验。可用“耐久”和“经验修补”附魔。耐久耗尽时保留胶卷并切换为损坏模型，维修后再用。
 
 ## 预览、打印与壁画
@@ -124,3 +130,10 @@ discord:
 `minemories.use` 默认所有玩家拥有；`minemories.admin` 默认仅 OP，控制管理命令；`minemories.bypass.cooldown` 默认仅 OP，只跳过个人冷却，不跳过全局配额。
 
 [构建与贡献](../CONTRIBUTING.md) · [版本策略](../VERSIONING.md) · [项目架构](ARCHITECTURE.md)。原作者 Becerritoo，采用 [MIT](../LICENSE)。
+
+### 26.3 部署检查
+
+- 先在副本安装 Paper、CraftEngine 和 Minemories，执行 `/ce reload all` 后检查 `/minemories status` 中相机已激活。启动日志若提示 JDBC 不可用，请核对目标 Paper 的 SQLite 驱动可见性，不要删除存档或密钥。不要把测试用驱动当成服务器插件。
+- 分别用 Fabric、Forge、NeoForge 测试加入、按住瞄准、左键一次、关闭预览、上传打印、重连；`SERVER` 模式仍须代拍。无模组在 `AUTO` 下松手代拍，检查资源包接受和拒绝后的行为。Geyser 的按键与外观独立核验。
+- 单独加入 AuthMe、DiscordSRV 后分别检查登录前后、绑定要求、纯打印和发布；启用了 AuthMe 但其 API 不可用时，要求登录的操作会暂停。未安装 AuthMe 的纯净服不受影响。
+- 更换 CE 模板时保持 `spyglass`、`paper` 载体及 `item_model` 不变，避免启用会改写这些模型 ID 的混淆。用升级前的已签名相机和胶卷验证合成、装卸、磨损、维修与物品迁移。放大时如有未交付的拼块，腾出背包空间后重新加入；缺少对应世界地图时需检查备份。

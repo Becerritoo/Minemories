@@ -2,7 +2,7 @@
 
 [文档索引](README.md) · [协议 6](PROTOCOL.md) · [配置与操作](GUIDE.md) · [审查记录](AUDIT.md)
 
-本文对应 `2.2.0-beta.1`。**Paper 是实体物品和地图的权威端，三个客户端模组互为替代品。** 无模组也能由 Paper 代拍；没有 Paper 时，模组仍可本地截图或向个人目的地发送。服务器不会运行三个加载器，模组也不需要直接访问 SQLite。
+本文对应 `2.2.0-beta.1`。**Paper 是实体物品和地图的权威端，三个客户端模组互为替代品。Paper 端依赖 CraftEngine 26.11：`craftengine/` 定义外观模板，`craftEnginePack` 将其与 `resource-pack/assets` 合并成 CE 内容包，由 CE 托管分发。** 无模组也能由 Paper 代拍；没有 Paper 时，模组仍可本地截图或向个人目的地发送。服务器不会运行三个加载器，模组也不需要直接访问 SQLite。
 
 ## 仓库与构建边界
 
@@ -41,7 +41,7 @@ flowchart TB
 |`.github/workflows/`|`ci.yml` 检查 main 与 PR；`release.yml` 校验标签、构建、生成 SHA-256 和 GitHub Release；Modrinth、Hangar 发布工作流限定上游库，后者使用 Hangar 插件 0.1.4。|
 |`docs/` 和根文档|安装、开发、协议、安全、审查、版本与贡献约定。`LICENSE` 为原作者 MIT 许可。|
 
-`release` 是本地复制任务，依赖四个 `jar` 和 `resourcePack`，不是网络发布。输出见 `build/release/`。JUnit Jupiter BOM 5.11.4 与 Platform Launcher 1.11.4 用于测试；具体命令见[贡献指南](../CONTRIBUTING.md)。
+`release` 是本地复制任务，依赖四个 `jar`、`resourcePack` 和 `craftEnginePack`，不是网络发布。输出见 `build/release/`。JUnit Jupiter BOM 5.11.4 与 Platform Launcher 1.11.4 用于测试；具体命令见[贡献指南](../CONTRIBUTING.md)。
 
 ## 运行时协作
 
@@ -81,9 +81,9 @@ flowchart LR
 
 1. `plugin.yml` 指向 `MinemoriesPlugin.onEnable`。首次保存默认配置，加载 `BanStore`，注册收发通道、玩家事件及 `/minemories` 执行器与补全器，并登记已有在线玩家。
 2. `reloadServices` 通过 `Settings.load` 生成设置快照，处理文件大小单位和上下限，构造 DiscordSRV、AuthMe 桥接对象并检查配置。选择 DiscordSRV 机器人、未安装时的 webhook，或不发布。配置校验失败时不建立上传服务。
-3. `startCameraService` 单独依 `camera.enabled` 启动。`CameraService` 打开 `CameraStore` 初始化表和兼容列，读取 `ItemSecurity`，建立命名空间键、注册配方、恢复地图，为在线玩家发现配方并迁移旧物品。注册监听器后按设置创建代拍服务。
+3. 在 `CraftEngineReloadEvent` 中取得三个物品模板；配置有效且 `camera.enabled` 时，`CameraService` 先读取 `ItemSecurity`，再打开 `CameraStore` 初始化表和兼容列，建立命名空间键、注册配方、恢复地图，为在线玩家发现配方并迁移旧物品。注册监听器后按设置创建代拍服务。
 4. 加载器入口分别为 Fabric `MinemoriesClient.onInitializeClient`、Forge `ForgeMinemories → ForgeClient.initialize`、NeoForge `NeoForgeMinemories`。都调用共享 `MinemoriesClient.initialize` 注入 `ClientPlatform` 并加载 `ClientConfig`。Fabric 用 `canSend`，Forge 用可选 `minemories:transport` 通道的远端状态，NeoForge 用 `NetworkRegistry.hasChannel`；业务载荷均为 `ControlPayload`。NeoForge 注册字符串 `1` 不是 `Protocol.VERSION`。
-5. 玩家退出：Paper 清在线标记、票据、接收中的传输、瞄准和编辑会话；代拍队列轮到该玩家时检查在线状态。客户端重置快门和上传队列。`reloadAll` 停上传和相机服务、清票据、重新加载配置并启动；`onDisable` 还清在线集合并注销通道。关闭服务会清理队列、监听器和配方，但不能据此认定已派发的后台任务全部终止。
+5. 玩家退出：Paper 清在线标记、票据、接收中的传输、瞄准和编辑会话；代拍队列轮到该玩家时检查在线状态。客户端重置快门和上传队列。`reloadAll` 先检查候选配置并拒绝在忙时重载，空闲且配置有效时才停服务、清票据并重启；`onDisable` 还清在线集合并注销通道。关闭服务会清理队列、监听器和配方，但不能据此认定已派发的后台任务全部终止。
 
 ## 从快门到地图
 
@@ -101,10 +101,12 @@ sequenceDiagram
     P->>C: 激活 6，附拍摄令牌
     C->>C: 截帧、预览、编辑、排队
     C->>P: 票据请求 1
-    P->>D: reserveShot 提交曝光和磨损
+    P->>P: 票据绑定会话，不扣曝光
     P->>C: 票据与图片限制 2
     C->>C: 异步编码 JPEG、相纸和壁画
-    C->>P: 起始消息 3、顺序分片 4
+    C->>P: 起始消息 3
+    P->>D: 校验并发、冷却及相机后 reserveShot 结算
+    C->>P: 顺序分片 4
     P->>W: 重组完成，检查图片并重编码
     opt 有效壁画且启用地图
       W->>D: 写入三种放大尺寸
@@ -144,6 +146,7 @@ sequenceDiagram
 |`plugins/Minemories/config.yml`、`bans.yml`、`security.yml`|服务器设置、UUID 封禁、签名密钥；密钥和数据库要同批备份。|
 |`cameras.db` → `cameras`、`rolls`|相机磨损、状态、快门次数、胶卷已用曝光和装载顺序；`reserveShot` 事务更新修订号，耗尽时删除该卷。|
 |`prints`|按 mapId 存 128×128 色板索引、photoId、网格与行列位置。启动时 `restorePrints` 查找地图并安装静态渲染器。地图名称由物品元数据承载。|
+|`pending_tiles`|壁画拼块的待交付 mapId、玩家与标题；背包确认后删除，重新登录时核对未确认的交付。|
 |`photo_renders`|按 photoId 与网格边长存 512、384、256 三档正方形。复制原片会创建新 mapId；放大将所选图切成 128×128 拼块。消耗最后一张登记原片时删除共享放大图。|
 |`photos`|保留旧相册结构；当前曝光和打印路径没有调用 `finishPhoto` 保存 JPEG 缩略图。不要据此清空旧表。|
 |客户端 `config/minemories.json`、`screenshots/minemories/`|本地设置与可选原始 PNG，文件名依据本地时区和拍摄时间生成。个人 webhook 明文存放在本地配置。|

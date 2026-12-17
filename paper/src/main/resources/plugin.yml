@@ -5,7 +5,7 @@ main: dev.becerritoo.minemories.paper.MinemoriesPlugin
 api-version: '26.3'
 authors: [Becerritoo]
 description: Captura y publica recuerdos de Minecraft en Discord de forma segura.
-# 可选集成：让已安装的插件优先加载，不强制安装。
+depend: [CraftEngine]
 softdepend: [DiscordSRV, AuthMe, FastLogin]
 # 管理命令及其使用权限。运行时说明沿用原文。
 commands:

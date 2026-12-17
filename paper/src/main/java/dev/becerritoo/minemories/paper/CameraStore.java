@@ -92,6 +92,13 @@ final class CameraStore implements AutoCloseable {
                       PRIMARY KEY(photo_id, grid_size)
                     )
                     """);
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS pending_tiles (
+                      map_id INTEGER PRIMARY KEY,
+                      player_uuid TEXT NOT NULL,
+                      title TEXT NOT NULL
+                    )
+                    """);
             // 引入 Instax 后，胶卷用完最后一次曝光就会消耗。
             // 保留旧照片记录，以免影响已经打印的地图。
             statement.executeUpdate("DELETE FROM rolls WHERE camera_id IS NOT NULL AND exposures>=capacity");
@@ -197,8 +204,9 @@ final class CameraStore implements AutoCloseable {
                     statement.setLong(5, rollRevision);
                     requireOne(statement.executeUpdate());
                 }
+                Attachment result = Attachment.success(readCamera(connection, cameraId), readRoll(connection, rollId));
                 connection.commit();
-                return Attachment.success(readCamera(connection, cameraId), readRoll(connection, rollId));
+                return result;
             } catch (SQLException | RuntimeException exception) {
                 rollbackQuietly(connection);
                 throw exception;
@@ -246,8 +254,9 @@ final class CameraStore implements AutoCloseable {
                     statement.setLong(3, selected.revision());
                     requireOne(statement.executeUpdate());
                 }
+                Attachment result = Attachment.success(readCamera(connection, cameraId), readRoll(connection, selected.id()));
                 connection.commit();
-                return Attachment.success(readCamera(connection, cameraId), readRoll(connection, selected.id()));
+                return result;
             } catch (SQLException | RuntimeException exception) {
                 rollbackQuietly(connection);
                 throw exception;
@@ -310,10 +319,11 @@ final class CameraStore implements AutoCloseable {
                         requireOne(statement.executeUpdate());
                     }
                 }
+                CameraRecord updatedCamera = readCamera(connection, cameraId);
                 connection.commit();
                 RollRecord updatedRoll = new RollRecord(roll.id(), roll.revision() + 1, roll.state(),
                         usedExposures, roll.capacity(), roll.cameraId(), roll.position());
-                return ShotResult.success(photoId, readCamera(connection, cameraId), updatedRoll, rollConsumed);
+                return ShotResult.success(photoId, updatedCamera, updatedRoll, rollConsumed);
             } catch (SQLException | RuntimeException exception) {
                 rollbackQuietly(connection);
                 throw exception;
@@ -342,7 +352,8 @@ final class CameraStore implements AutoCloseable {
                     return Optional.empty();
                 }
             }
-            return Optional.ofNullable(readCamera(connection, cameraId));
+            return Optional.of(new CameraRecord(cameraId, expectedRevision + 1, state, damage,
+                    camera.shutterCount(), camera.maxDamage()));
         } catch (SQLException exception) {
             throw failure("No se pudo reparar la cámara", exception);
         }
@@ -477,6 +488,11 @@ final class CameraStore implements AutoCloseable {
 
     /** 消耗一张单格原片；最后一张原片消失时才清理共享的放大源图。 */
     synchronized OriginalConsumption consumeOriginal(int mapId) {
+        return consumeOriginal(mapId, List.of(), null, "");
+    }
+
+    /** 拼块、待交付记录和原片消耗共用同一个事务，避免中途失败只存下半幅图。 */
+    synchronized OriginalConsumption consumeOriginal(int mapId, List<PrintRecord> tiles, UUID owner, String title) {
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
             try {
@@ -503,6 +519,7 @@ final class CameraStore implements AutoCloseable {
                         return rollback(connection, OriginalConsumption.missing());
                     }
                 }
+                if (!tiles.isEmpty()) saveTiles(connection, photoId, tiles, owner, title);
                 int remaining;
                 try (PreparedStatement count = connection.prepareStatement(
                         "SELECT COUNT(*) FROM prints WHERE photo_id=? AND grid_size=1")) {
@@ -527,6 +544,72 @@ final class CameraStore implements AutoCloseable {
             }
         } catch (SQLException exception) {
             throw failure("No se pudo consumir la Instax original", exception);
+        }
+    }
+
+    private static void saveTiles(Connection connection, UUID photoId, List<PrintRecord> tiles,
+                                  UUID owner, String title) throws SQLException {
+        int grid = tiles.getFirst().gridSize();
+        if (grid < 2 || grid > 4 || tiles.size() != grid * grid) throw new IllegalArgumentException("Mural incompleto");
+        try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT INTO prints(map_id,photo_id,pixels,grid_size,tile_x,tile_y,created_at) VALUES(?,?,?,?,?,?,?)");
+             PreparedStatement pending = connection.prepareStatement(
+                     "INSERT INTO pending_tiles(map_id,player_uuid,title) VALUES(?,?,?)")) {
+            for (int i = 0; i < tiles.size(); i++) {
+                PrintRecord tile = tiles.get(i);
+                if (!photoId.equals(tile.photoId()) || tile.gridSize() != grid || tile.tileX() != i % grid
+                        || tile.tileY() != i / grid || tile.pixels.length != 128 * 128) {
+                    throw new IllegalArgumentException("Pieza de mural inválida");
+                }
+                insert.setInt(1, tile.mapId());
+                insert.setString(2, photoId.toString());
+                insert.setBytes(3, tile.pixels);
+                insert.setInt(4, grid);
+                insert.setInt(5, tile.tileX());
+                insert.setInt(6, tile.tileY());
+                insert.setLong(7, System.currentTimeMillis());
+                insert.addBatch();
+                pending.setInt(1, tile.mapId());
+                pending.setString(2, owner.toString());
+                pending.setString(3, title);
+                pending.addBatch();
+            }
+            insert.executeBatch();
+            pending.executeBatch();
+        }
+    }
+
+    record PendingTile(int mapId, int gridSize, int tileX, int tileY, String title) {}
+
+    synchronized List<PendingTile> pendingTiles(UUID player) {
+        try (Connection connection = connect(); PreparedStatement select = connection.prepareStatement(
+                "SELECT map_id,grid_size,tile_x,tile_y,title FROM pending_tiles JOIN prints USING(map_id) "
+                        + "WHERE player_uuid=? ORDER BY map_id")) {
+            select.setString(1, player.toString());
+            List<PendingTile> tiles = new ArrayList<>();
+            try (ResultSet rs = select.executeQuery()) {
+                while (rs.next()) tiles.add(new PendingTile(rs.getInt(1), rs.getInt(2), rs.getInt(3),
+                        rs.getInt(4), rs.getString(5)));
+            }
+            return tiles;
+        } catch (SQLException error) {
+            throw failure("No se pudieron leer las entregas pendientes", error);
+        }
+    }
+
+    synchronized void acknowledgeTiles(UUID player, List<Integer> mapIds) {
+        try (Connection connection = connect(); PreparedStatement delete = connection.prepareStatement(
+                "DELETE FROM pending_tiles WHERE map_id=? AND player_uuid=?")) {
+            connection.setAutoCommit(false);
+            for (int id : mapIds) {
+                delete.setInt(1, id);
+                delete.setString(2, player.toString());
+                delete.addBatch();
+            }
+            delete.executeBatch();
+            connection.commit();
+        } catch (SQLException error) {
+            throw failure("No se pudo confirmar la entrega", error);
         }
     }
 

@@ -34,7 +34,8 @@ final class ItemSecurity {
             throw new IllegalStateException("No se pudo crear la carpeta de Minemories");
         }
         File file = new File(dataFolder, "security.yml");
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        boolean fresh = Files.notExists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        YamlConfiguration yaml = fresh ? new YamlConfiguration() : YamlConfiguration.loadConfiguration(file);
         String current = yaml.getString("current-key", "k1");
         Map<String, byte[]> loaded = new HashMap<>();
         var section = yaml.getConfigurationSection("keys");
@@ -49,14 +50,25 @@ final class ItemSecurity {
                 }
             }
         }
-        if (!loaded.containsKey(current)) {
+        if (!fresh && (!loaded.containsKey(current) || !yaml.isString("current-key")
+                || loaded.size() != section.getKeys(false).size())) {
+            throw new IllegalStateException("security.yml inválido. Restaura las claves originales junto con cameras.db.");
+        }
+        if (fresh) {
+            // 在 CameraStore 初始化前检查，不能把已有存档当作新服。
+            for (String name : new String[]{"cameras.db", "cameras.db-wal", "cameras.db-shm", "cameras.db-journal"}) {
+                if (!Files.notExists(dataFolder.toPath().resolve(name))) {
+                    throw new IllegalStateException("Falta security.yml. Restaura la copia correspondiente a cameras.db.");
+                }
+            }
             byte[] generated = new byte[32];
             new SecureRandom().nextBytes(generated);
             loaded.put(current, generated);
             yaml.set("current-key", current);
             yaml.set("keys." + current, Base64.getEncoder().encodeToString(generated));
             try {
-                yaml.save(file);
+                Files.writeString(file.toPath(), yaml.saveToString(), StandardCharsets.UTF_8,
+                        java.nio.file.StandardOpenOption.CREATE_NEW);
                 try {
                     Files.setPosixFilePermissions(file.toPath(), EnumSet.of(
                             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
@@ -68,6 +80,10 @@ final class ItemSecurity {
             }
         }
         return new ItemSecurity(loaded, current);
+    }
+
+    boolean hasKey(String id) {
+        return keys.containsKey(id);
     }
 
     String currentKeyId() {

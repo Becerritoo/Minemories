@@ -71,7 +71,7 @@ final class DiscordSrvBridge implements DiscordDelivery {
             try {
                 links = discordSrv.getClass().getMethod("getAccountLinkManager").invoke(discordSrv);
                 discordLookup = links.getClass().getMethod("getDiscordId", UUID.class);
-            } catch (ReflectiveOperationException exception) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
                 logger.warning("DiscordSRV está instalado, pero su API de vinculación no es compatible: "
                         + exception.getClass().getSimpleName());
                 links = null;
@@ -122,7 +122,7 @@ final class DiscordSrvBridge implements DiscordDelivery {
                     mentions = messageActionClass.getMethod("allowedMentions", Collection.class);
                     blockingComplete = restActionClass.getMethod("complete");
                 }
-            } catch (ReflectiveOperationException | RuntimeException exception) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
                 error = "la API de mensajes de DiscordSRV no es compatible";
                 logger.warning("No se pudo preparar la entrega mediante DiscordSRV: "
                         + exception.getClass().getSimpleName());
@@ -175,7 +175,7 @@ final class DiscordSrvBridge implements DiscordDelivery {
         try {
             Object value = getDiscordId.invoke(accountLinkManager, playerId);
             return value instanceof String id && !id.isBlank() ? id : null;
-        } catch (ReflectiveOperationException ignored) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
             return null;
         }
     }
@@ -219,7 +219,7 @@ final class DiscordSrvBridge implements DiscordDelivery {
             allowedMentions.invoke(action, List.of());
             complete.invoke(action);
             return new Result(true, "");
-        } catch (ReflectiveOperationException | RuntimeException exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
             Throwable cause = exception instanceof InvocationTargetException invocation
                     && invocation.getCause() != null ? invocation.getCause() : exception;
             logger.warning("DiscordSRV no pudo publicar una fotografía: "

@@ -30,7 +30,7 @@ git switch -c docs/my-change
 |拍摄、编辑、发布队列|`client-common` 的 `CaptureManager`、`PreviewScreen`、`NetworkBridge`|`./gradlew :fabric:test`（共享测试在 Fabric 下运行）|
 |平台事件、注册、发送|`fabric`、`forge`、`neoforge` 的入口和 `ClientPlatform` 实现|`./gradlew :fabric:jar :forge:jar :neoforge:jar`|
 |物品、地图、存储、渲染、投递|`paper` 的 `MinemoriesPlugin`、`CameraService`、`CameraStore`、`MinecraftUploadService`、`ServerCaptureService`|`./gradlew :paper:test`|
-|资源包|`resource-pack` 及 Fabric 自带的 `assets/`|`./gradlew resourcePack`|
+|资源包|`resource-pack` 及 Fabric 自带的 `assets/`|`./gradlew resourcePack craftEnginePack`|
 
 `./gradlew clean check release` 可执行各项目的检查任务。与 CI 一致的提交前命令为 `./gradlew clean test release`，产物在 `build/release/`：
 
@@ -39,6 +39,7 @@ git switch -c docs/my-change
 - `minemories-neoforge-<version>.jar`
 - `minemories-paper-<version>.jar`
 - `minemories-resource-pack-<version>.zip`
+- `minemories-craftengine-<version>.zip`（解压至 `plugins/CraftEngine/resources/`）
 
 `release` 仅在本地汇总文件，不要求 `MODRINTH_TOKEN`。上游的 Modrinth 和 Hangar 工作流限制了仓库身份。构建日志中若先出现 Wrapper 下载或插件解析失败，应先排查网络和仓库可达性，不要删除模块、跳过测试或改游戏版本来消除错误。
 

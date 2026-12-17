@@ -1,0 +1,46 @@
+package dev.becerritoo.minemories.paper;
+
+import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
+import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+
+/** 只在 CE 就绪后建立模板。签名、修订号等动态字段仍由 CameraService 维护。 */
+record CameraItems(ItemStack camera, ItemStack broken, ItemStack film) {
+    static CameraItems load() {
+        return new CameraItems(load("camera", Material.SPYGLASS), load("camera_broken", Material.SPYGLASS),
+                load("film_roll", Material.PAPER));
+    }
+
+    private static ItemStack load(String name, Material material) {
+        String id = "minemories:" + name;
+        var definition = CraftEngineItems.byId(id);
+        if (definition == null) throw new IllegalStateException("Falta " + id + " en CraftEngine/resources/minemories");
+        ItemStack item = definition.buildBukkitItem();
+        if (item.getType() != material || !id.equals(String.valueOf(item.getItemMeta().getItemModel()))
+                || !id.equals(String.valueOf(CraftEngineItems.getCustomItemId(item)))) {
+            throw new IllegalStateException("Material, ID o item_model incompatible: " + id);
+        }
+        return item;
+    }
+
+    static boolean matches(ItemStack item, ItemStack template) {
+        return item.getType() == template.getType()
+                && CraftEngineItems.getCustomItemId(template).equals(CraftEngineItems.getCustomItemId(item));
+    }
+
+    static ItemStack apply(ItemStack template, ItemStack existing) {
+        if (existing == null) return template.clone();
+        // 迁移旧物品、磨损或修复时保留原物品附魔及其他插件的持久数据。
+        ItemStack copy = existing.clone();
+        if (copy.getType() != template.getType()) copy.setType(template.getType());
+        var wrapped = BukkitItemManager.instance().wrap(copy);
+        wrapped.customId(CraftEngineItems.getCustomItemId(template));
+        ItemStack item = wrapped.getBukkitItem();
+        item.editMeta(meta -> {
+            meta.setItemModel(template.getItemMeta().getItemModel());
+            meta.setItemName(template.getItemMeta().getItemName());
+        });
+        return item;
+    }
+}

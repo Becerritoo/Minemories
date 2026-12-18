@@ -15,13 +15,13 @@ public final class WebhookEditorScreen extends Screen {
     private EditBox urlField;
     private Checkbox enabled;
     private Button deleteButton;
-    private Component status = Component.literal("La URL se guarda únicamente en tu configuración local.");
+    private Component status = Component.literal("地址仅保存在本地配置中，请勿分享。");
     private boolean confirmDelete;
     private int contentLeft;
     private int contentWidth;
 
     public WebhookEditorScreen(DestinationSettingsScreen parent, ClientConfig.PersonalWebhook existing) {
-        super(Component.literal(existing == null ? "Añadir webhook" : "Editar webhook"));
+        super(Component.literal(existing == null ? "添加 Webhook" : "编辑 Webhook"));
         this.parent = parent;
         this.existing = existing;
     }
@@ -30,32 +30,32 @@ public final class WebhookEditorScreen extends Screen {
     protected void init() {
         contentWidth = Math.min(500, Math.max(260, width - 24));
         contentLeft = (width - contentWidth) / 2;
-        String oldName = nameField == null ? (existing == null ? "Mi Discord" : existing.name) : nameField.getValue();
+        String oldName = nameField == null ? (existing == null ? "我的 Discord" : existing.name) : nameField.getValue();
         String oldUrl = urlField == null ? (existing == null ? "" : existing.webhookUrl) : urlField.getValue();
         boolean oldEnabled = enabled == null ? existing == null || existing.enabled : enabled.selected();
 
         nameField = new EditBox(font, contentLeft, 54, contentWidth, 20,
-                Component.literal("Nombre"));
+                Component.literal("名称"));
         nameField.setMaxLength(48);
         nameField.setValue(oldName);
         addRenderableWidget(nameField);
 
         urlField = new EditBox(font, contentLeft, 94, contentWidth, 20,
-                Component.literal("Webhook de Discord"));
+                Component.literal("Discord Webhook"));
         urlField.setMaxLength(512);
         urlField.setValue(oldUrl);
         urlField.setHint(Component.literal("https://discord.com/api/webhooks/…"));
         addRenderableWidget(urlField);
 
-        enabled = addRenderableWidget(Checkbox.builder(Component.literal("Destino activo"), font)
+        enabled = addRenderableWidget(Checkbox.builder(Component.literal("启用此目标"), font)
                 .pos(contentLeft, 124).selected(oldEnabled).build());
 
         int buttonY = Math.min(170, height - 28);
         int gap = 4;
         int normalWidth = existing == null ? (contentWidth - gap * 2) / 3 : (contentWidth - gap * 3) / 4;
-        addRenderableWidget(Button.builder(Component.literal("Guardar"), button -> save())
+        addRenderableWidget(Button.builder(Component.literal("保存"), button -> save())
                 .bounds(contentLeft, buttonY, normalWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Probar"), button -> test())
+        addRenderableWidget(Button.builder(Component.literal("测试"), button -> test())
                 .bounds(contentLeft + normalWidth + gap, buttonY, normalWidth, 20).build());
 
         int cancelX;
@@ -67,7 +67,7 @@ public final class WebhookEditorScreen extends Screen {
             cancelX = contentLeft + (normalWidth + gap) * 2;
         }
         int cancelWidth = contentLeft + contentWidth - cancelX;
-        addRenderableWidget(Button.builder(Component.literal("Cancelar"), button -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("取消"), button -> onClose())
                 .bounds(cancelX, buttonY, cancelWidth, 20).build());
         setInitialFocus(nameField);
     }
@@ -76,20 +76,20 @@ public final class WebhookEditorScreen extends Screen {
         String name = nameField.getValue().strip();
         String url = urlField.getValue().strip();
         if (name.isBlank()) {
-            status = Component.literal("§cEscribe un nombre para este destino.");
+            status = Component.literal("§c请填写发布目标名称。");
             return;
         }
         try {
             PersonalWebhookClient.parseWebhook(url);
         } catch (IllegalArgumentException exception) {
-            status = Component.literal("§c" + exception.getMessage());
+            status = Component.literal("§c请检查 Discord Webhook 地址。");
             return;
         }
 
         ClientConfig config = MinemoriesClient.config();
         if (existing == null) {
             if (config.personalWebhooks.size() >= 10) {
-                status = Component.literal("§cPuedes guardar un máximo de 10 webhooks.");
+                status = Component.literal("§c最多可保存 10 个 Webhook。");
                 return;
             }
             config.personalWebhooks.add(new ClientConfig.PersonalWebhook(
@@ -107,13 +107,13 @@ public final class WebhookEditorScreen extends Screen {
         try {
             PersonalWebhookClient.parseWebhook(urlField.getValue());
         } catch (IllegalArgumentException exception) {
-            status = Component.literal("§c" + exception.getMessage());
+            status = Component.literal("§c请检查 Discord Webhook 地址。");
             return;
         }
-        status = Component.literal("§eComprobando con Discord…");
+        status = Component.literal("§e正在连接 Discord…");
         PersonalWebhookClient.test(urlField.getValue()).whenComplete((result, error) -> minecraft.execute(() -> {
             if (error != null) {
-                status = Component.literal("§cNo fue posible conectar con Discord.");
+                status = Component.literal("§c无法连接 Discord。");
             } else {
                 status = Component.literal((result.success() ? "§a" : "§c") + result.reason());
             }
@@ -124,7 +124,7 @@ public final class WebhookEditorScreen extends Screen {
         if (!confirmDelete) {
             confirmDelete = true;
             deleteButton.setMessage(deleteText());
-            status = Component.literal("§ePulsa Confirmar para eliminar este destino.");
+            status = Component.literal("§e再次点击确认删除此目标。");
             return;
         }
         MinemoriesClient.config().personalWebhooks.remove(existing);
@@ -140,8 +140,8 @@ public final class WebhookEditorScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         context.centeredText(font, title, width / 2, 16, 0xffffff);
-        context.text(font, Component.literal("Nombre"), contentLeft, 42, 0xdddddd);
-        context.text(font, Component.literal("URL del webhook"), contentLeft, 82, 0xdddddd);
+        context.text(font, Component.literal("名称"), contentLeft, 42, 0xdddddd);
+        context.text(font, Component.literal("Webhook 地址"), contentLeft, 82, 0xdddddd);
         String visibleStatus = font.plainSubstrByWidth(status.getString(), contentWidth);
         context.text(font, Component.literal(visibleStatus), contentLeft, 148, 0xffffff);
         super.extractRenderState(context, mouseX, mouseY, deltaTicks);
@@ -158,6 +158,6 @@ public final class WebhookEditorScreen extends Screen {
     }
 
     private Component deleteText() {
-        return Component.literal(confirmDelete ? "Confirmar" : "Eliminar");
+        return Component.literal(confirmDelete ? "确认" : "删除");
     }
 }

@@ -116,8 +116,10 @@ final class ServerCaptureService implements AutoCloseable {
         boolean publish = pending.anchor() == null && settings.serverRendererPublish() && discord != null;
         TicketService.LocationSnapshot locationSnapshot = new TicketService.LocationSnapshot(
                 location.getWorld().getName(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
+        CameraStore.ShotInfo info;
         ServerSceneRenderer.Scene scene;
         try {
+            info = CameraService.shotInfo(player, location, pending.profile());
             scene = ServerSceneRenderer.capture(player, settings, pending.anchor());
         } catch (RuntimeException exception) {
             finishFailure(pending, "无法读取拍摄场景，请稍后重试。");
@@ -160,12 +162,12 @@ final class ServerCaptureService implements AutoCloseable {
             if (closed || !plugin.isEnabled()) return;
             RenderResult completed = result;
             Bukkit.getScheduler().runTask(plugin, () -> complete(
-                    pending, shot, worldId, location, playerName, completed));
+                    pending, shot, worldId, location, playerName, completed, info));
         });
     }
 
     private void complete(PendingCapture pending, CameraService.CaptureReservation shot, UUID worldId,
-                          Location location, String playerName, RenderResult result) {
+                          Location location, String playerName, RenderResult result, CameraStore.ShotInfo info) {
         try {
             if (closed) {
                 return;
@@ -182,7 +184,7 @@ final class ServerCaptureService implements AutoCloseable {
             boolean print = settings.serverRendererGiveMap();
             World world = Bukkit.getWorld(worldId);
             boolean printed = print && world != null && cameras.deliverPrint(player, location, shot.photoId(),
-                    result.mapPixels(), playerName, pending.anchor() == null ? "" : "金胡萝卜 · 好友合影", shot.stock());
+                    result.mapPixels(), playerName, pending.anchor() == null ? "" : "金胡萝卜 · 好友合影", shot.stock(), info);
             DeliveryResult status = DeliveryResult.of(print, printed, result.published(), result.delivery(), shot.stock());
             if (player != null) player.sendMessage((status.success() ? "§a" : "§e") + status.message());
             plugin.getLogger().info("Render fotográfico de " + playerName + ": "

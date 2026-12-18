@@ -1,6 +1,7 @@
 package dev.becerritoo.minemories.client.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.becerritoo.minemories.client.CameraAimController;
 import dev.becerritoo.minemories.client.CaptureManager;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
@@ -24,7 +25,8 @@ abstract class KeyboardMixin {
         if (window != minecraft.getWindow().handle() || action != InputConstants.PRESS || input.hasControlDownWithQuirk()) {
             return;
         }
-        if (minecraft.options.keyScreenshot.matches(input) && CaptureManager.start(minecraft)) {
+        if (minecraft.options.keyScreenshot.matches(input) ? CaptureManager.start(minecraft)
+                : CameraAimController.key(minecraft, input.key())) {
             callback.cancel();
         }
     }

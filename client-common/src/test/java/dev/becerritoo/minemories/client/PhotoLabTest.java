@@ -10,6 +10,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PhotoLabTest {
+    @Test void histogramOnlyCountsTheCurrentLensAndFlagsHighlights() {
+        int[] pixels = new int[160 * 96];
+        java.util.Arrays.fill(pixels, 0xffffffff);
+        var lens = Optics.dial(200, Optics.Mode.AUTO, 2, 2, 0);
+        int width = lens.crop(160), height = lens.crop(96);
+        for (int y = (96 - height) / 2; y < (96 - height) / 2 + height; y++) {
+            int start = y * 160 + (160 - width) / 2;
+            java.util.Arrays.fill(pixels, start, start + width, 0xff000000);
+        }
+        var profile = new PhotoProfile(PhotoProfile.Lens.CLEAR, 0, 0, 0, false, lens);
+        var crop = ViewfinderMeter.measure(pixels, profile);
+        assertEquals(width * height, crop.bins()[0]);
+        assertEquals(0, crop.clipped());
+        var full = ViewfinderMeter.measure(pixels, PhotoProfile.CLEAR);
+        assertEquals(160 * 96 - width * height, full.bins()[31]);
+        assertTrue(full.highlights()[0]);
+    }
+
     @Test void lensCropsTheSameCentralAreaForProofAndExport() throws Exception {
         var image = new BufferedImage(170, 136, BufferedImage.TYPE_INT_RGB);
         image.setRGB(85, 68, 0xff884422);

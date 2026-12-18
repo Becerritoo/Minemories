@@ -35,7 +35,7 @@ flowchart TB
 |`forge/`|ForgeGradle `[7.0.17,8)`、Forge 66.1.5、eventbus-validator 7.0.6。`mods.toml` 声明环境，JAR 清单指定 Mixin 配置。|
 |`neoforge/`|ModDevGradle 2.0.148、NeoForge 26.3.0.101，`neoforge.mods.toml` 声明依赖和 Mixin。|
 |`paper/`|Paper API `26.3.build.240-stable` 为编译期依赖。运行时使用 Bukkit/Paper、JDBC、JDK HTTP 和图像库。可选集成通过反射接入。`sqlite-jdbc:3.49.1.0` 仅在测试运行时声明。|
-|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷、四款滤镜、三支定焦镜头、三脚架、暗房、无线快门、底片和相册的物品定义、模型和贴图。与 Fabric 内置资源同名。|
+|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷、四款滤镜、四支定焦镜头、三款机背拨盘、三脚架、暗房、无线快门、底片和相册的物品定义、模型和贴图。与 Fabric 内置资源同名。|
 |`tools/`|`TextureResizer.java` 是独立的 32×32 最近邻纹理转换工具，不是构建步骤。|
 |`gradle/`、`gradlew`、`gradle.properties`|Gradle 9.6.0 Wrapper、版本和缓存参数。构建脚本为 Groovy DSL，运行代码为 Java。|
 |`.github/workflows/`|`ci.yml` 检查 main 与 PR；`release.yml` 校验标签、构建、生成 SHA-256 和 GitHub Release；Modrinth、Hangar 发布工作流限定上游库，后者使用 Hangar 插件 0.1.4。|
@@ -151,6 +151,7 @@ sequenceDiagram
 |`photo_renders`|按 photoId 与网格边长存 512、384、256 三档正方形。复制原片会创建新 mapId；放大将所选图切成 128×128 拼块。消耗最后一张登记原片时删除共享放大图。|
 |`negatives`|逐张登记 128×128 色板像素、摄影师、标题和类型。暗房冲洗在同一事务写入 `prints` 并删除负片；重复底片不能再次兑现。|
 |`album_pages`|相册物品的 UUID、页位、唯一 mapId 和序列化照片物品。转赠相册不修改照片归属；遗失相册将无法通过菜单取回。数据库与玩家背包不具备跨存储原子性，必须配套备份。|
+|`shot_info`|作品 UUID 关联作者、时间、环境、拍摄参数与原片地图编号，不存精确坐标。首次写入与底片或即时相纸同一事务；冲洗时绑定原片地图，加印按作品 UUID 读取。|
 |`photos`|保留旧相册结构；当前曝光和打印路径没有调用 `finishPhoto` 保存 JPEG 缩略图。不要据此清空旧表。|
 |客户端 `config/minemories.json`、`screenshots/minemories/`|本地设置与可选原始 PNG，文件名依据本地时区和拍摄时间生成。个人 webhook 明文存放在本地配置。|
 
@@ -165,6 +166,6 @@ SQL 事务仅覆盖相应数据库操作，不包括玩家背包、世界存档�
 
 ### Golden Carrot · 光学与社交首批
 
-- `Optics` 统一管理焦距、曝光档位和代拍景深；`PhotoLab` 从原片进行一次中心裁切，暗房调参保留光学参数。`Protocol` 的 10 号提示仅更新取景框。
+- `Optics` 统一管理焦距、曝光档位和景深；`CaptureSettings` 负责测光、白平衡与焦点设置。`PhotoLab` 从原片进行一次中心裁切，暗房调参保留光学参数。`Protocol` 的 10 号提示仅更新取景框，11 号消息同步只读状态。`ViewfinderMeter` 在 GUI 合成前读回 160×96 缩略图，`FocusPlane` 在快门时采集 41×25 深度，冲洗线程不读取世界。
 - `CameraPanel` 不保管装备，面板操作在下一 tick 复核持有者的相机身份与修订。`CameraService` 沿用胶卷签名和装卸事务，新增背包槽位、题赠和机位生命周期。`ServerCaptureService` 在出队扣片前再次验证合影机位，`ServerSceneRenderer` 按固定机位取景并允许摄影师入镜。合影不调用 Discord 发送。
 - `craftengine/configuration/items.yml` 和 `resource-pack/assets/minemories` 是新器材定义与美术源；沿用 CE/Geyser 转换，不生成第二套 Bedrock 包。CI 覆盖档位、令牌、裁切、深度虚化和 CE 资源一致性。菜单操作、跨端显示与实机效果不在云端测试范围。

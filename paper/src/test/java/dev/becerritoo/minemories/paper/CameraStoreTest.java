@@ -180,9 +180,12 @@ class CameraStoreTest {
 
     @Test void developsOnceAndKeepsTheOriginalAlbumItemAcrossRestart() {
         UUID id = UUID.randomUUID(), album = UUID.randomUUID();
+        var info = new CameraStore.ShotInfo("A", 1234L, "plains", new dev.becerritoo.minemories.common.PhotoProfile(
+                dev.becerritoo.minemories.common.PhotoProfile.Lens.AMBER, 0, 0, 0, false,
+                dev.becerritoo.minemories.common.Optics.STANDARD, FilmStock.DAYLIGHT));
         var page = new CameraStore.Page(18, 42, new byte[]{5, 9});
         try (var store = new CameraStore(temporary.toFile())) {
-            store.saveNegative(new CameraStore.Negative(id, new byte[16384], "A", "B", FilmStock.DAYLIGHT));
+            store.saveNegative(new CameraStore.Negative(id, new byte[16384], "A", "B", FilmStock.DAYLIGHT), info);
             assertEquals("B", store.negative(id).orElseThrow().caption());
             assertTrue(store.develop(id, 42));
             assertFalse(store.develop(id, 43));
@@ -193,6 +196,8 @@ class CameraStoreTest {
             assertFalse(store.insertPage(UUID.randomUUID(), page));
         }
         try (var store = new CameraStore(temporary.toFile())) {
+            store.savePrint(id, 43, new byte[16384]);
+            assertEquals(new CameraStore.Archive(info, 42), store.archive(store.print(43).orElseThrow().photoId()).orElseThrow());
             assertEquals(18, store.pages(album).getFirst().slot());
             assertTrue(store.removePage(album, page));
             assertFalse(store.removePage(album, page));

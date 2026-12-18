@@ -22,7 +22,7 @@ public record InstaxSettings(Filter filter, double sharpness, double contrast,
     }
 
     public enum Filter {
-        BICUBIC("Bicúbico"),
+        BICUBIC("双三次"),
         LANCZOS("Lanczos");
 
         private final String label;
@@ -41,10 +41,10 @@ public record InstaxSettings(Filter filter, double sharpness, double contrast,
     }
 
     public enum Preset {
-        SOFT("Suave"),
-        BALANCED("Equilibrado"),
-        SHARP("Nítido"),
-        CUSTOM("Personalizado");
+        SOFT("柔和"),
+        BALANCED("均衡"),
+        SHARP("锐利"),
+        CUSTOM("自定义");
 
         private final String label;
 

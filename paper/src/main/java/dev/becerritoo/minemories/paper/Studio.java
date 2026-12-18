@@ -106,8 +106,39 @@ final class Studio implements Listener {
         menu.button(14, icon(items.darkroom(), "暗房指南", "放置暗房工作台后，与设备交互", "冲洗底片或将照片放大为壁画"),
                 () -> player.sendMessage("§7在暗房工作台选择底片，消耗 1 张普通纸冲洗。放大照片需消耗原片与 4、9 或 16 张普通纸。"));
         menu.button(16, icon(items.remote(), "无线快门", "先与已放置的三脚架配对", "携带快门，主手持相机，仅在游戏内交付"), () -> shutter(player));
+        menu.button(20, icon(items.focusDial(), "拍摄档案", "主手持照片，查看快门参数与原片编号"), () -> details(player));
         menu.button(22, icon(Material.INK_SAC, "照片题赠", "主手持单张照片，消耗 1 个普通墨囊"),
                 () -> player.sendMessage("§7输入 /minemories note <留言> 为照片题赠。签名后无法更改，请先确认内容。"));
+        player.openInventory(menu.inventory);
+    }
+
+    void details(Player player) {
+        if (!cameras.allowPanel(player)) return;
+        var item = player.getInventory().getItemInMainHand();
+        var print = cameras.print(item).orElse(null);
+        if (print == null) {
+            player.sendMessage("§e请主手持一张已登记的照片。");
+            return;
+        }
+        var data = store.archive(print.photoId()).orElse(null);
+        Menu menu = new Menu(27, "拍摄档案 · " + print.photoId().toString().substring(0, 8));
+        menu.inventory.setItem(4, item.clone());
+        menu.inventory.setItem(10, icon(Material.NAME_TAG, "作品编号", print.photoId().toString(), "地图 #" + print.mapId()));
+        if (data == null) {
+            menu.inventory.setItem(13, icon(Material.PAPER, "此照片没有快门记录"));
+        } else {
+            var info = data.info();
+            var p = info.profile();
+            String time = java.time.Instant.ofEpochMilli(info.captured()).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+            String type = print.gridSize() > 1 ? "壁画拼块" : print.mapId() == data.originalMap() ? "原片" : "加印";
+            menu.inventory.setItem(12, icon(Material.CLOCK, "摄影 · " + info.author(), time, info.environment(),
+                    type + " · 原片 #" + data.originalMap()));
+            menu.inventory.setItem(14, icon(cameras.items().camera(), "快门参数", p.optics().summary(),
+                    p.settings().focusLabel() + " · 测光：" + p.settings().meter().label, p.exposure() + " · " + p.settings().kelvin() + " K"));
+            menu.inventory.setItem(16, icon(cameras.items().film(p.stock()), p.stock().label(), "滤镜 · " + p.lens().title,
+                    "快门记录不包含拍后调整"));
+        }
+        menu.button(22, icon(Material.ARROW, "返回摄影中心"), () -> home(player));
         player.openInventory(menu.inventory);
     }
 
@@ -181,7 +212,7 @@ final class Studio implements Listener {
                     if (!holds(player, album)) return;
                     ItemStack item = player.getInventory().getItem(slot);
                     var print = cameras.print(item).orElse(null);
-                    if (print == null || !store.insertPage(album, new CameraStore.Page(page, print.mapId(), item.serializeAsBytes()))) {
+                    if (print == null || item.getAmount() != 1 || print.gridSize() != 1 || !store.insertPage(album, new CameraStore.Page(page, print.mapId(), item.serializeAsBytes()))) {
                         player.sendMessage("§e此页已占用，或照片已被收藏。请重新打开相册。");
                         return;
                     }
@@ -213,11 +244,11 @@ final class Studio implements Listener {
         return cameras.print(item).filter(print -> print.gridSize() == 1).isPresent();
     }
 
-    ItemStack negative(CameraStore.Negative film) {
+    ItemStack negative(CameraStore.Negative film, CameraStore.ShotInfo info) {
         ItemStack item = icon(cameras.items().negative(), "待冲洗底片 · " + film.stock().title,
                 "§f" + film.caption(), "§7摄影：" + film.author(), "§7在暗房工作台使用 1 张普通纸冲洗");
         item.editMeta(meta -> meta.getPersistentDataContainer().set(negativeKey, PersistentDataType.STRING, film.id().toString()));
-        store.saveNegative(film);
+        store.saveNegative(film, info);
         return item;
     }
 
@@ -296,7 +327,7 @@ final class Studio implements Listener {
                 player.sendMessage("§e底片不存在或已冲洗。");
                 return;
             }
-            ItemStack photo = cameras.createPrint(player.getWorld(), key, film.pixels(), film.author(), film.caption(), true);
+            ItemStack photo = cameras.createPrint(player.getWorld(), key, film.pixels(), film.author(), film.caption(), true, null);
             inv.setItem(slot, photo);
             changes.forEach(inv::setItem);
             player.playSound(player.getLocation(), Sound.BLOCK_BREWING_STAND_BREW, 0.6f, 1.1f);

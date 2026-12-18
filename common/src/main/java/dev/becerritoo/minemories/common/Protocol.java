@@ -30,8 +30,49 @@ public final class Protocol {
     public static int viewfinderMm(byte[] payload) {
         if (payload.length != 3 || payload[0] != VERSION || payload[1] != VIEWFINDER) return 35;
         int mm = Byte.toUnsignedInt(payload[2]);
-        return mm == 50 || mm == 85 || mm == 135 ? mm : 35;
+        return mm == 50 || mm == 85 || mm == 135 || mm == 200 ? mm : 35;
     }
+
+    // 独立消息，旧客户端仍能收到原始三字节焦距。固定占位符不是拍摄凭证。
+    public static final int CAMERA_STATUS = 11;
+    public record CameraStatus(PhotoProfile profile, int frames, int durability, int maximum) {
+        public CameraStatus {
+            if (frames < 0 || maximum <= 0 || durability < 0 || durability > maximum)
+                throw new IllegalArgumentException("无效的相机状态");
+        }
+    }
+
+    public static byte[] encodeStatus(CameraStatus status) {
+        try {
+            var bytes = new ByteArrayOutputStream();
+            try (var out = new DataOutputStream(bytes)) {
+                out.writeByte(VERSION);
+                out.writeByte(CAMERA_STATUS);
+                writeString(out, status.profile().captureToken("view"));
+                out.writeInt(status.frames());
+                out.writeInt(status.durability());
+                out.writeInt(status.maximum());
+            }
+            return bytes.toByteArray();
+        } catch (IOException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    public static CameraStatus decodeStatus(byte[] payload) throws ProtocolException {
+        try (var in = new DataInputStream(new ByteArrayInputStream(payload))) {
+            requireHeader(in, CAMERA_STATUS);
+            String info = readString(in);
+            var profile = PhotoProfile.fromToken(info);
+            if (!profile.captureToken("view").equals(info)) throw new IllegalArgumentException();
+            var status = new CameraStatus(profile, in.readInt(), in.readInt(), in.readInt());
+            requireFullyRead(in);
+            return status;
+        } catch (IOException | IllegalArgumentException invalid) {
+            throw new ProtocolException("无效的取景参数", invalid);
+        }
+    }
+
     public static final int MAX_PACKET_BYTES = 32_768;
     /** 单个分片的数据上限，不含协议头。 */
     public static final int CHUNK_BYTES = 24 * 1024;

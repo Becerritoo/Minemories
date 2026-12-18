@@ -1,6 +1,7 @@
 package dev.becerritoo.minemories.paper;
 
 import dev.becerritoo.minemories.common.FilmStock;
+import dev.becerritoo.minemories.common.PhotoProfile;
 import java.io.File;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -101,6 +102,8 @@ final class CameraStore implements AutoCloseable {
                     )
                     """);
             ensureColumn(connection, "rolls", "stock", "TEXT NOT NULL DEFAULT 'INSTANT'");
+            statement.execute("CREATE TABLE IF NOT EXISTS shot_info (id TEXT PRIMARY KEY, author TEXT NOT NULL, "
+                    + "captured INTEGER NOT NULL, environment TEXT NOT NULL, profile TEXT NOT NULL, original_map INTEGER)");
             statement.execute("CREATE TABLE IF NOT EXISTS negatives (id TEXT PRIMARY KEY, pixels BLOB NOT NULL, "
                     + "author TEXT NOT NULL, caption TEXT NOT NULL, stock TEXT NOT NULL)");
             statement.execute("CREATE TABLE IF NOT EXISTS album_pages (album TEXT NOT NULL, "
@@ -380,18 +383,52 @@ final class CameraStore implements AutoCloseable {
         }
     }
 
+    record ShotInfo(String author, long captured, String environment, PhotoProfile profile) { }
+    record Archive(ShotInfo info, int originalMap) { }
+
+    private static void archive(Connection db, UUID id, ShotInfo info, Integer original) throws SQLException {
+        if (info == null) return;
+        try (var sql = db.prepareStatement("INSERT INTO shot_info(id,author,captured,environment,profile,original_map) "
+                + "VALUES(?,?,?,?,?,?)")) {
+            sql.setString(1, id.toString());
+            sql.setString(2, info.author());
+            sql.setLong(3, info.captured());
+            sql.setString(4, info.environment());
+            sql.setString(5, info.profile().captureToken("archive"));
+            sql.setObject(6, original);
+            requireOne(sql.executeUpdate());
+        }
+    }
+
+    synchronized Optional<Archive> archive(UUID id) {
+        try (var db = connect(); var sql = db.prepareStatement("SELECT * FROM shot_info WHERE id=?")) {
+            sql.setString(1, id.toString());
+            try (var row = sql.executeQuery()) {
+                if (!row.next()) return Optional.empty();
+                var info = new ShotInfo(row.getString("author"), row.getLong("captured"), row.getString("environment"),
+                        PhotoProfile.fromToken(row.getString("profile")));
+                return Optional.of(new Archive(info, row.getInt("original_map")));
+            }
+        } catch (SQLException ex) {
+            throw failure("无法读取拍摄档案", ex);
+        }
+    }
+
     record Negative(UUID id, byte[] pixels, String author, String caption, FilmStock stock) {}
 
-    synchronized void saveNegative(Negative film) {
+    synchronized void saveNegative(Negative film, ShotInfo info) {
         if (film.pixels().length != 128 * 128) throw new IllegalArgumentException("底片尺寸错误");
         try (Connection db = connect(); PreparedStatement sql = db.prepareStatement(
                 "INSERT INTO negatives(id,pixels,author,caption,stock) VALUES(?,?,?,?,?)")) {
+            db.setAutoCommit(false);
             sql.setString(1, film.id().toString());
             sql.setBytes(2, film.pixels());
             sql.setString(3, film.author());
             sql.setString(4, film.caption());
             sql.setString(5, film.stock().name());
             sql.executeUpdate();
+            archive(db, film.id(), info, null);
+            db.commit();
         } catch (SQLException ex) {
             throw failure("无法保存底片", ex);
         }
@@ -424,6 +461,11 @@ final class CameraStore implements AutoCloseable {
                 if (insert.executeUpdate() == 0) return rollback(db, false);
                 delete.setString(1, id.toString());
                 requireOne(delete.executeUpdate());
+                try (var update = db.prepareStatement("UPDATE shot_info SET original_map=? WHERE id=?")) {
+                    update.setInt(1, mapId);
+                    update.setString(2, id.toString());
+                    update.executeUpdate(); // 旧底片没有拍摄参数。
+                }
                 db.commit();
                 return true;
             } catch (SQLException ex) {
@@ -491,11 +533,15 @@ final class CameraStore implements AutoCloseable {
     }
 
     synchronized void savePrint(UUID photoId, int mapId, byte[] pixels) {
-        savePrint(photoId, mapId, pixels, 1, 0, 0);
+        savePrint(photoId, mapId, pixels, 1, 0, 0, null);
     }
 
     synchronized void savePrint(UUID photoId, int mapId, byte[] pixels,
                                 int gridSize, int tileX, int tileY) {
+        savePrint(photoId, mapId, pixels, gridSize, tileX, tileY, null);
+    }
+
+    synchronized void savePrint(UUID photoId, int mapId, byte[] pixels, int gridSize, int tileX, int tileY, ShotInfo info) {
         if (pixels == null || pixels.length != 128 * 128) {
             throw new IllegalArgumentException("El mapa debe contener 16384 píxeles");
         }
@@ -505,6 +551,7 @@ final class CameraStore implements AutoCloseable {
         try (Connection connection = connect(); PreparedStatement statement = connection.prepareStatement(
                 "INSERT OR REPLACE INTO prints(map_id,photo_id,pixels,grid_size,tile_x,tile_y,created_at) "
                         + "VALUES(?,?,?,?,?,?,?)")) {
+            connection.setAutoCommit(false);
             statement.setInt(1, mapId);
             statement.setString(2, photoId.toString());
             statement.setBytes(3, pixels);
@@ -513,6 +560,8 @@ final class CameraStore implements AutoCloseable {
             statement.setInt(6, tileY);
             statement.setLong(7, System.currentTimeMillis());
             statement.executeUpdate();
+            archive(connection, photoId, info, mapId);
+            connection.commit();
         } catch (SQLException exception) {
             throw failure("No se pudo guardar la impresión fotográfica", exception);
         }

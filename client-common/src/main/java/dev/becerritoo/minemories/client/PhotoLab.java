@@ -18,9 +18,12 @@ final class PhotoLab {
         try {
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(source.pngBytes()));
             if (image == null) throw new IOException("PNG inválido");
-            var optics = PhotoProfile.fromToken(source.cameraCaptureToken()).optics();
+            var profile = PhotoProfile.fromToken(source.cameraCaptureToken());
+            var optics = profile.optics();
             int w = optics.crop(image.getWidth()), h = optics.crop(image.getHeight());
-            return image.getSubimage((image.getWidth() - w) / 2, (image.getHeight() - h) / 2, w, h);
+            var frame = image.getSubimage((image.getWidth() - w) / 2, (image.getHeight() - h) / 2, w, h);
+            if (source.plane() != null) source.plane().apply(frame, profile);
+            return frame;
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }

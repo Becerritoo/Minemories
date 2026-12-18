@@ -11,7 +11,8 @@ import org.bukkit.inventory.ItemStack;
 /** 只在 CE 就绪后建立模板。签名、修订号等动态字段仍由 CameraService 维护。 */
 record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens, ItemStack> lenses,
                    Map<Integer, ItemStack> primes, ItemStack tripod, Map<FilmStock, ItemStack> stocks,
-                   ItemStack negative, ItemStack album, ItemStack darkroom, ItemStack remote) {
+                   ItemStack negative, ItemStack album, ItemStack darkroom, ItemStack remote,
+                   ItemStack focusDial, ItemStack meterDial, ItemStack balanceDial) {
     ItemStack film(FilmStock stock) { return stocks.getOrDefault(stock, film); }
 
     static CameraItems load() {
@@ -22,12 +23,14 @@ record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens,
                         Lens.POLAR, load("lens_polar", Material.GLASS_PANE),
                         Lens.FADE, load("lens_fade", Material.GLASS_PANE)),
                 Map.of(50, load("prime_50", Material.FLINT), 85, load("prime_85", Material.FLINT),
-                        135, load("prime_135", Material.FLINT)), load("tripod", Material.FLINT),
+                        135, load("prime_135", Material.FLINT), 200, load("prime_200", Material.FLINT)), load("tripod", Material.FLINT),
                 Map.of(FilmStock.DAYLIGHT, load("film_daylight", Material.PAPER),
                         FilmStock.PORTRAIT, load("film_portrait", Material.PAPER),
                         FilmStock.MONO, load("film_mono", Material.PAPER)),
                 load("studio_negative", Material.FLINT), load("studio_album", Material.FLINT),
-                load("studio_darkroom", Material.FLINT), load("studio_remote", Material.FLINT));
+                load("studio_darkroom", Material.FLINT), load("studio_remote", Material.FLINT),
+                load("studio_focus", Material.FLINT), load("studio_meter", Material.FLINT),
+                load("studio_balance", Material.FLINT));
     }
 
     boolean carries(org.bukkit.entity.Player player, ItemStack template) {

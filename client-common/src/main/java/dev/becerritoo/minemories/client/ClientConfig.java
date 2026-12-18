@@ -183,10 +183,10 @@ public final class ClientConfig {
     }
 
     public enum DestinationMode {
-        AUTOMATIC("Automático"),
-        SERVER_ONLY("Solo servidor"),
-        PERSONAL_ONLY("Solo personal"),
-        SERVER_AND_PERSONAL("Servidor y personales");
+        AUTOMATIC("自动"),
+        SERVER_ONLY("仅服务器"),
+        PERSONAL_ONLY("仅个人"),
+        SERVER_AND_PERSONAL("服务器和个人");
 
         private final String label;
 
@@ -206,7 +206,7 @@ public final class ClientConfig {
 
     public static final class PersonalWebhook {
         public String id = UUID.randomUUID().toString();
-        public String name = "Mi Discord";
+        public String name = "我的 Discord";
         public String webhookUrl = "";
         public boolean enabled = true;
 
@@ -225,7 +225,7 @@ public final class ClientConfig {
             if (id == null || id.isBlank()) {
                 id = UUID.randomUUID().toString();
             }
-            name = name == null || name.isBlank() ? "Mi Discord" : limit(name.strip(), 48);
+            name = name == null || name.isBlank() ? "我的 Discord" : limit(name.strip(), 48);
             webhookUrl = webhookUrl == null ? "" : limit(webhookUrl.strip(), 512);
         }
 

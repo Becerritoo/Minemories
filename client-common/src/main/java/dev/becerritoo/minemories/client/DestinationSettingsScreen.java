@@ -25,7 +25,7 @@ public final class DestinationSettingsScreen extends Screen {
     private int contentWidth;
 
     public DestinationSettingsScreen(Screen parent) {
-        super(Component.literal("Destinos de Discord"));
+        super(Component.literal("Discord 发布设置"));
         this.parent = parent;
     }
 
@@ -54,7 +54,7 @@ public final class DestinationSettingsScreen extends Screen {
             button.setMessage(cooldownText(config));
         }).bounds(contentLeft + 150, 100, contentWidth - 150, 20).build());
 
-        Button instax = addRenderableWidget(Button.builder(Component.literal("Configurar y previsualizar"),
+        Button instax = addRenderableWidget(Button.builder(Component.literal("设置与预览"),
                         button -> {
                             if (parent instanceof PreviewScreen preview) {
                                 minecraft.gui.setScreen(new InstaxSettingsScreen(this, preview.photo()));
@@ -80,7 +80,7 @@ public final class DestinationSettingsScreen extends Screen {
                 config.save();
                 button.setMessage(enabledText(webhook));
             }).bounds(contentLeft + contentWidth - 132, rowY, 72, 20).build());
-            addRenderableWidget(Button.builder(Component.literal("Editar"), button ->
+            addRenderableWidget(Button.builder(Component.literal("编辑"), button ->
                     minecraft.gui.setScreen(new WebhookEditorScreen(this, webhook)))
                     .bounds(contentLeft + contentWidth - 56, rowY, 56, 20).build());
         }
@@ -97,12 +97,12 @@ public final class DestinationSettingsScreen extends Screen {
         }).bounds(contentLeft + 28, footerTop, 24, 20).build());
         next.active = page + 1 < pageCount;
 
-        Button add = addRenderableWidget(Button.builder(Component.literal("Añadir webhook"), button ->
+        Button add = addRenderableWidget(Button.builder(Component.literal("添加 Webhook"), button ->
                 minecraft.gui.setScreen(new WebhookEditorScreen(this, null)))
                 .bounds(contentLeft + 60, footerTop, 130, 20).build());
         add.active = config.personalWebhooks.size() < MAX_WEBHOOKS;
 
-        addRenderableWidget(Button.builder(Component.literal("Listo"), button -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("完成"), button -> onClose())
                 .bounds(contentLeft + contentWidth - 80, footerTop, 80, 20).build());
     }
 
@@ -115,14 +115,14 @@ public final class DestinationSettingsScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         context.centeredText(font, title, width / 2, 14, 0xffffff);
         String server = NetworkBridge.serverAvailable()
-                ? "§aServidor Minemories detectado"
-                : "§7Este servidor no ofrece Minemories";
+                ? "§a已连接摄影服务"
+                : "§7未检测到摄影服务";
         context.centeredText(font, Component.literal(server), width / 2, 30, 0xffffff);
-        context.text(font, Component.literal("Modo de envío"), contentLeft, 54, 0xdddddd);
-        context.text(font, Component.literal("Objetivo personal"), contentLeft, 80, 0xdddddd);
-        context.text(font, Component.literal("Espera personal"), contentLeft, 106, 0xdddddd);
-        context.text(font, Component.literal("Edición Instax"), contentLeft, 132, 0xdddddd);
-        context.text(font, Component.literal("Webhooks personales"), contentLeft, 160, 0xffffff);
+        context.text(font, Component.literal("发布方式"), contentLeft, 54, 0xdddddd);
+        context.text(font, Component.literal("个人图片大小"), contentLeft, 80, 0xdddddd);
+        context.text(font, Component.literal("个人发布间隔"), contentLeft, 106, 0xdddddd);
+        context.text(font, Component.literal("相纸设置"), contentLeft, 132, 0xdddddd);
+        context.text(font, Component.literal("个人 Webhook"), contentLeft, 160, 0xffffff);
 
         for (VisibleWebhook visible : visibleWebhooks) {
             String name = font.plainSubstrByWidth(visible.webhook.name, Math.max(20, contentWidth - 142));
@@ -130,7 +130,7 @@ public final class DestinationSettingsScreen extends Screen {
                     visible.y + 6, visible.webhook.enabled ? 0xffffff : 0x888888);
         }
         if (MinemoriesClient.config().personalWebhooks.isEmpty()) {
-            context.text(font, Component.literal("§7No has agregado destinos personales."),
+            context.text(font, Component.literal("§7尚未添加个人发布目标。"),
                     contentLeft + 4, 180, 0xaaaaaa);
         }
         super.extractRenderState(context, mouseX, mouseY, deltaTicks);
@@ -174,11 +174,11 @@ public final class DestinationSettingsScreen extends Screen {
 
     private static Component cooldownText(ClientConfig config) {
         return Component.literal(config.personalCooldownSeconds == 0
-                ? "Sin espera" : config.personalCooldownSeconds + " s");
+                ? "无间隔" : config.personalCooldownSeconds + " s");
     }
 
     private static Component enabledText(ClientConfig.PersonalWebhook webhook) {
-        return Component.literal(webhook.enabled ? "Activo" : "Pausado");
+        return Component.literal(webhook.enabled ? "启用" : "暂停");
     }
 
     private record VisibleWebhook(ClientConfig.PersonalWebhook webhook, int y) {

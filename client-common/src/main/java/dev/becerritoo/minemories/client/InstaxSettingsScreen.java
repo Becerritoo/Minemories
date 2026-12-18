@@ -25,7 +25,7 @@ public final class InstaxSettingsScreen extends Screen {
     private NativeImage previewImage;
     private boolean textureRegistered;
     private volatile long previewGeneration;
-    private Component previewStatus = Component.literal("Preparando vista Instax…");
+    private Component previewStatus = Component.literal("正在生成相纸预览…");
     private int contentLeft;
     private int contentWidth;
     private int previewArea;
@@ -33,7 +33,7 @@ public final class InstaxSettingsScreen extends Screen {
     private int controlsWidth;
 
     public InstaxSettingsScreen(Screen parent, PhotoData photo) {
-        super(Component.literal("Edición Instax"));
+        super(Component.literal("相纸设置"));
         this.parent = parent;
         this.photo = photo;
     }
@@ -59,19 +59,19 @@ public final class InstaxSettingsScreen extends Screen {
         }).bounds(controlsLeft, top + 26, controlsWidth, 20).build());
 
         addRenderableWidget(new ValueSlider(controlsLeft, top + 52, controlsWidth,
-                "Enfoque", 0.0, 1.0, config.instaxSharpness,
+                "锐度", 0.0, 1.0, config.instaxSharpness,
                 value -> Math.round(value * 100.0) + "%", value -> {
                     config.instaxSharpness = value;
                     changed();
                 }));
         addRenderableWidget(new ValueSlider(controlsLeft, top + 78, controlsWidth,
-                "Contraste", 0.80, 1.20, config.instaxContrast,
+                "对比度", 0.80, 1.20, config.instaxContrast,
                 InstaxSettingsScreen::decimal, value -> {
                     config.instaxContrast = value;
                     changed();
                 }));
         addRenderableWidget(new ValueSlider(controlsLeft, top + 104, controlsWidth,
-                "Saturación", 0.80, 1.20, config.instaxSaturation,
+                "饱和度", 0.80, 1.20, config.instaxSaturation,
                 InstaxSettingsScreen::decimal, value -> {
                     config.instaxSaturation = value;
                     changed();
@@ -82,11 +82,11 @@ public final class InstaxSettingsScreen extends Screen {
             changed();
         }).bounds(controlsLeft, top + 130, controlsWidth, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Restaurar Nítido"), button -> {
+        addRenderableWidget(Button.builder(Component.literal("恢复锐利预设"), button -> {
             applyPreset(InstaxSettings.Preset.SHARP);
             rebuildWidgets();
         }).bounds(controlsLeft, top + 162, Math.max(70, controlsWidth / 2 - 2), 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Listo"), button -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("完成"), button -> onClose())
                 .bounds(controlsLeft + controlsWidth / 2 + 2, top + 162,
                         Math.max(70, controlsWidth - controlsWidth / 2 - 2), 20).build());
         requestPreview();
@@ -127,7 +127,7 @@ public final class InstaxSettingsScreen extends Screen {
     private void requestPreview() {
         long generation = ++previewGeneration;
         InstaxSettings settings = MinemoriesClient.config().instaxSettings();
-        previewStatus = Component.literal("§eActualizando vista Instax…");
+        previewStatus = Component.literal("§e正在更新相纸预览…");
         CompletableFuture.delayedExecutor(120, TimeUnit.MILLISECONDS).execute(() -> {
             if (generation != previewGeneration) {
                 return;
@@ -138,7 +138,7 @@ public final class InstaxSettingsScreen extends Screen {
             } catch (RuntimeException exception) {
                 minecraft.execute(() -> {
                     if (generation == previewGeneration) {
-                        previewStatus = Component.literal("§cNo se pudo generar la vista Instax.");
+                        previewStatus = Component.literal("§c无法生成相纸预览。");
                     }
                 });
             }
@@ -154,7 +154,7 @@ public final class InstaxSettingsScreen extends Screen {
         minecraft.getTextureManager().register(PREVIEW_ID,
                 new DynamicTexture(() -> "Minemories Instax settings", previewImage));
         textureRegistered = true;
-        previewStatus = Component.literal("§aVista exacta del mapa 128×128");
+        previewStatus = Component.literal("§a地图预览 128×128");
     }
 
     @Override
@@ -165,7 +165,7 @@ public final class InstaxSettingsScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         context.centeredText(font, title, width / 2, 14, 0xffffff);
-        context.centeredText(font, Component.literal("Resultado del mapa"),
+        context.centeredText(font, Component.literal("成片预览"),
                 contentLeft + previewArea / 2, 32, 0xdddddd);
         int available = Math.min(previewArea, Math.max(128, height - 88));
         int scale = Math.max(1, available / 128);
@@ -182,7 +182,7 @@ public final class InstaxSettingsScreen extends Screen {
         context.centeredText(font, previewStatus,
                 contentLeft + previewArea / 2, Math.min(height - 36, drawY + drawSize + 8), 0xffffff);
         context.centeredText(font,
-                Component.literal("Los ajustes sólo afectan la Instax; Discord no cambia."),
+                Component.literal("仅调整地图画面，不影响 Discord 图片。"),
                 width / 2, height - 14, 0xaaaaaa);
         super.extractRenderState(context, mouseX, mouseY, deltaTicks);
     }
@@ -216,15 +216,15 @@ public final class InstaxSettingsScreen extends Screen {
     }
 
     private static Component presetText(ClientConfig config) {
-        return Component.literal("Preset: " + config.instaxPreset().label());
+        return Component.literal("预设：" + config.instaxPreset().label());
     }
 
     private static Component filterText(ClientConfig config) {
-        return Component.literal("Filtro: " + config.instaxFilter.label());
+        return Component.literal("缩放滤镜：" + config.instaxFilter.label());
     }
 
     private static Component ditheringText(ClientConfig config) {
-        return Component.literal("Tramado: " + (config.instaxDithering ? "Activado" : "Desactivado"));
+        return Component.literal("抖动：" + (config.instaxDithering ? "开" : "关"));
     }
 
     private static String decimal(double value) {

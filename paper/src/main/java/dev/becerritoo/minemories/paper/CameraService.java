@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.CaptureSettings;
 import dev.becerritoo.minemories.common.PhotoProfile;
 import dev.becerritoo.minemories.common.FilmStock;
 import dev.becerritoo.minemories.common.Protocol;
@@ -68,7 +69,7 @@ final class CameraService implements Listener, AutoCloseable {
     private final CameraPanel panel;
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> timers = new java.util.HashMap<>();
     private static final Map<Integer, Material> GLASS = Map.of(50, Material.AMETHYST_SHARD,
-            85, Material.GOLDEN_CARROT, 135, Material.DIAMOND);
+            85, Material.GOLDEN_CARROT, 135, Material.DIAMOND, 200, Material.NETHERITE_SCRAP);
     private static final Map<PhotoProfile.Lens, Material> TINTS = Map.of(
             PhotoProfile.Lens.AMBER, Material.HONEYCOMB, PhotoProfile.Lens.SILVER, Material.IRON_INGOT,
             PhotoProfile.Lens.POLAR, Material.PRISMARINE_CRYSTALS, PhotoProfile.Lens.FADE, Material.PINK_DYE);
@@ -368,6 +369,13 @@ final class CameraService implements Listener, AutoCloseable {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onAutomaticCraft(org.bukkit.event.block.CrafterCraftEvent event) {
+        var id = event.getRecipe().getKey();
+        if (id.equals(cameraRecipe) || id.equals(rollRecipe)
+                || EMULSIONS.keySet().stream().anyMatch(stock -> id.equals(key(stock.id)))) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCraft(CraftItemEvent event) {
         if (!(event.getWhoClicked() instanceof Player player) || !(event.getRecipe() instanceof ShapedRecipe recipe)) {
             return;
@@ -379,7 +387,8 @@ final class CameraService implements Listener, AutoCloseable {
         if (!camera && !roll && selected == null) {
             return;
         }
-        if (event.isShiftClick()) {
+        if (!(event.getClick() == org.bukkit.event.inventory.ClickType.LEFT
+                || event.getClick() == org.bukkit.event.inventory.ClickType.RIGHT) || !event.getCursor().getType().isAir()) {
             event.setCancelled(true);
             player.sendMessage("§e请逐件合成相机和胶卷，以完成物品登记。");
             return;
@@ -646,14 +655,21 @@ final class CameraService implements Listener, AutoCloseable {
             }
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
-            PhotoProfile look = panel.profile(player, items, store.nextStock(validation.record().id()));
+            var camera = validation.record();
+            PhotoProfile look = focus(player, panel.profile(player, items, store.nextStock(camera.id())), player.getEyeLocation(), -1);
+            int frames = store.remainingExposures(camera.id());
+            int life = camera.maxDamage() - camera.damage();
             if (player.getListeningPluginChannels().contains(Protocol.CHANNEL)) {
                 player.sendPluginMessage(plugin, Protocol.CHANNEL, Protocol.viewfinder(look.optics().mm()));
+                player.sendPluginMessage(plugin, Protocol.CHANNEL, Protocol.encodeStatus(
+                        new Protocol.CameraStatus(look, frames, life, camera.maxDamage())));
+            } else {
+                player.sendActionBar(net.kyori.adventure.text.Component.text(look.optics().summary() + " / "
+                        + look.settings().focusLabel() + " " + look.settings().kelvin() + "K " + look.exposure()
+                        + " / " + look.stock().title + " · " + look.lens().title + "  " + frames + " 张 · 耐久 " + life));
             }
-            player.sendActionBar(net.kyori.adventure.text.Component.text(look.optics().summary() + "   /   "
-                    + look.stock().title + " · " + look.lens().title + "   " + look.exposure() + "   /   " + store.remainingExposures(validation.record().id()) + " 张"));
-            aiming.put(player.getUniqueId(), new AimSession(
-                    validation.record().id(), validation.record().revision(), System.currentTimeMillis()));
+            aiming.put(player.getUniqueId(), new AimSession(camera.id(), camera.revision(),
+                    System.currentTimeMillis(), look.settings().distance()));
         } else {
             // 未瞄准时，不让相机被当作工具或武器使用。
             cancelInteraction(event);
@@ -751,7 +767,7 @@ final class CameraService implements Listener, AutoCloseable {
                     return;
                 }
                 aiming.remove(player.getUniqueId());
-                startTimer(player, expected, false, group ? player.getEyeLocation() : null, true);
+                startTimer(player, expected, false, group ? player.getEyeLocation() : null, true, -1);
             }
         }
     }
@@ -777,8 +793,8 @@ final class CameraService implements Listener, AutoCloseable {
         }
         if (!cameraReady(player, check.record())) return;
         aiming.remove(player.getUniqueId());
-        plugin.requestServerCapture(player, check.record(), panel.profile(player, items,
-                store.nextStock(check.record().id())), anchor, stand);
+        plugin.requestServerCapture(player, check.record(), focus(player, panel.profile(player, items,
+                store.nextStock(check.record().id())), anchor, -1), anchor, stand);
     }
 
     private boolean groupEnabled() {
@@ -875,7 +891,7 @@ final class CameraService implements Listener, AutoCloseable {
         }
         // 清除使用状态，避免松开同一次按键时再拍一张。
         player.clearActiveItem();
-        triggerCamera(player, validation.record(), true);
+        startTimer(player, validation.record(), true, null, false, aim.distance());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -888,7 +904,7 @@ final class CameraService implements Listener, AutoCloseable {
         ItemStack held = player.getInventory().getItemInMainHand();
         CameraValidation validation = validateCamera(held);
         if (matches(aim, validation)) {
-            triggerCamera(player, validation.record(), false);
+            startTimer(player, validation.record(), false, null, false, aim.distance());
         }
     }
 
@@ -909,17 +925,36 @@ final class CameraService implements Listener, AutoCloseable {
         if (task != null) task.cancel();
     }
 
-    private void triggerCamera(Player player, CameraStore.CameraRecord camera, boolean clientShutter) {
-        startTimer(player, camera, clientShutter, null, false);
+    /** AF-S 在举机时仅测一次，保留锁定值，快门仍需重新验证装备。 */
+    private PhotoProfile focus(Player player, PhotoProfile profile, Location origin, int locked) {
+        var settings = profile.settings();
+        if (settings.focus() != CaptureSettings.Focus.AFS) return profile;
+        if (locked < 0) {
+            var world = origin.getWorld();
+            var direction = origin.getDirection();
+            int range = 0;
+            while (range < 64) {
+                var point = origin.clone().add(direction.clone().multiply(range + 1));
+                if (!world.isChunkLoaded(point.getBlockX() >> 4, point.getBlockZ() >> 4)) break;
+                range++;
+            }
+            var hit = range == 0 ? null : world.rayTrace(origin, direction, range, org.bukkit.FluidCollisionMode.NEVER,
+                    true, 0, entity -> entity != player && player.canSee(entity)
+                    && entity instanceof org.bukkit.entity.LivingEntity living && !living.isInvisible()
+                    && (!(living instanceof Player other) || other.getGameMode() != org.bukkit.GameMode.SPECTATOR));
+            locked = hit == null ? 0 : Math.clamp(Math.round(hit.getHitPosition().distance(origin.toVector()) * 10), 1, 640);
+        }
+        return new PhotoProfile(profile.lens(), profile.ev(), profile.warmth(), profile.grain(), profile.vignette(),
+                profile.optics(), profile.stock(), new CaptureSettings(settings.meter(), settings.kelvin(), settings.focus(), locked));
     }
 
     private void startTimer(Player player, CameraStore.CameraRecord camera, boolean clientShutter,
-                            Location anchor, boolean fromMenu) {
+                            Location anchor, boolean fromMenu, int locked) {
         UUID id = player.getUniqueId();
         if (timers.containsKey(id)) return;
         int delay = anchor == null ? panel.delay(player) : 10;
         if (delay == 0) {
-            expose(player, camera, clientShutter);
+            expose(player, camera, clientShutter, locked);
             return;
         }
         // 倒计时不申请票据或扣片。倒计时结束时校验同一相机，再按当时的视角拍摄。
@@ -941,9 +976,9 @@ final class CameraService implements Listener, AutoCloseable {
                     var check = validateCamera(player.getInventory().getItemInMainHand());
                     if (check.valid() && check.record().id().equals(camera.id())
                             && check.record().revision() == camera.revision()) {
-                        if (anchor == null) expose(player, check.record(), clientShutter);
-                        else plugin.requestServerCapture(player, check.record(), panel.profile(player, items,
-                                store.nextStock(camera.id())), anchor, null);
+                        if (anchor == null) expose(player, check.record(), clientShutter, locked);
+                        else plugin.requestServerCapture(player, check.record(), focus(player, panel.profile(player, items,
+                                store.nextStock(camera.id())), anchor, -1), anchor, null);
                     } else player.sendMessage("§e相机已更换，倒计时取消。");
                     return;
                 }
@@ -961,8 +996,8 @@ final class CameraService implements Listener, AutoCloseable {
     }
 
     /** 依照拍摄模式和客户端监听的通道，在代拍与客户端取景之间选择。 */
-    private void expose(Player player, CameraStore.CameraRecord camera, boolean clientShutter) {
-        PhotoProfile profile = panel.profile(player, items, store.nextStock(camera.id()));
+    private void expose(Player player, CameraStore.CameraRecord camera, boolean clientShutter, int locked) {
+        PhotoProfile profile = focus(player, panel.profile(player, items, store.nextStock(camera.id())), player.getEyeLocation(), locked);
         if (!cameraReady(player, camera)) {
             return;
         }
@@ -985,7 +1020,7 @@ final class CameraService implements Listener, AutoCloseable {
         purgeExpiredCaptures();
         String token = profile.captureToken(token());
         CaptureSession session = new CaptureSession(player.getUniqueId(), camera.id(), camera.revision(),
-                System.currentTimeMillis() + plugin.settings().cameraCaptureSessionSeconds() * 1_000L);
+                System.currentTimeMillis() + plugin.settings().cameraCaptureSessionSeconds() * 1_000L, shotInfo(player, player.getEyeLocation(), profile));
         String previous = captureByPlayer.put(player.getUniqueId(), token);
         if (previous != null) {
             captures.remove(previous);
@@ -1001,11 +1036,12 @@ final class CameraService implements Listener, AutoCloseable {
 
     Optional<CaptureSession> authorize(Player player, String token) {
         purgeExpiredCaptures();
-        CaptureSession session = captures.remove(token);
+        CaptureSession session = captures.get(token);
         if (session == null || !session.playerId().equals(player.getUniqueId())
                 || session.expiresAt() < System.currentTimeMillis()) {
             return Optional.empty();
         }
+        if (!captures.remove(token, session)) return Optional.empty();
         captureByPlayer.remove(player.getUniqueId(), token);
         CameraValidation check = validateCamera(player.getInventory().getItemInMainHand());
         if (!check.valid() || !check.record().id().equals(session.cameraId())
@@ -1042,8 +1078,15 @@ final class CameraService implements Listener, AutoCloseable {
         return Optional.of(new CaptureReservation(shot.photoId(), shot.camera().id(), shot.roll().id(), shot.roll().stock()));
     }
 
+    static CameraStore.ShotInfo shotInfo(Player player, Location origin, PhotoProfile profile) {
+        var world = origin.getWorld();
+        String sky = world.isThundering() ? "雷雨" : world.hasStorm() ? "降水" : "晴朗";
+        String biome = origin.getBlock().getBiome().getKey().getKey();
+        return new CameraStore.ShotInfo(player.getName(), System.currentTimeMillis(), biome + " · " + sky, profile);
+    }
+
     boolean deliverPrint(Player player, org.bukkit.Location origin, UUID photoId, byte[] pixels,
-                         String playerName, String caption, FilmStock stock) {
+                         String playerName, String caption, FilmStock stock, CameraStore.ShotInfo info) {
         boolean online = player != null && player.isOnline();
         org.bukkit.World world = origin.getWorld();
         if (world == null || (!online && !world.isChunkLoaded(origin.getBlockX() >> 4, origin.getBlockZ() >> 4))) {
@@ -1052,9 +1095,9 @@ final class CameraService implements Listener, AutoCloseable {
         try {
             ItemStack print;
             if (stock == FilmStock.INSTANT) {
-                print = createPrint(world, photoId, pixels, playerName, caption, false);
+                print = createPrint(world, photoId, pixels, playerName, caption, false, info);
             } else {
-                print = studio.negative(new CameraStore.Negative(photoId, pixels, playerName, itemTitle(caption), stock));
+                print = studio.negative(new CameraStore.Negative(photoId, pixels, playerName, itemTitle(caption), stock), info);
             }
             if (!online) return world.dropItemNaturally(origin, print).isValid();
             for (ItemStack extra : player.getInventory().addItem(print).values()) {
@@ -1068,7 +1111,7 @@ final class CameraService implements Listener, AutoCloseable {
     }
 
     ItemStack createPrint(org.bukkit.World world, UUID photoId, byte[] pixels, String playerName,
-                          String caption, boolean fromNegative) {
+                          String caption, boolean fromNegative, CameraStore.ShotInfo info) {
         MapView map = Bukkit.createMap(world);
         installRenderer(map, pixels, true);
         ItemStack item = new ItemStack(Material.FILLED_MAP);
@@ -1080,7 +1123,7 @@ final class CameraService implements Listener, AutoCloseable {
         item.setItemMeta(meta);
         if (fromNegative) {
             if (!store.develop(photoId, map.getId())) throw new IllegalStateException("底片已冲洗");
-        } else store.savePrint(photoId, map.getId(), pixels);
+        } else store.savePrint(photoId, map.getId(), pixels, 1, 0, 0, info);
         return item;
     }
 
@@ -1642,10 +1685,10 @@ final class CameraService implements Listener, AutoCloseable {
     record CaptureReservation(UUID photoId, UUID cameraId, UUID rollId, FilmStock stock) {
     }
 
-    record CaptureSession(UUID playerId, UUID cameraId, long cameraRevision, long expiresAt) {
+    record CaptureSession(UUID playerId, UUID cameraId, long cameraRevision, long expiresAt, CameraStore.ShotInfo info) {
     }
 
-    private record AimSession(UUID cameraId, long cameraRevision, long startedAt) {
+    private record AimSession(UUID cameraId, long cameraRevision, long startedAt, int distance) {
     }
 
     private record CameraValidation(boolean valid, boolean duplicate, boolean unavailable, String message,

@@ -48,14 +48,14 @@ public final class PersonalWebhookClient {
         return CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding())
                 .handle((response, error) -> {
                     if (error != null) {
-                        return new Result(false, "No fue posible conectar con Discord.");
+                        return new Result(false, "无法连接 Discord。");
                     }
                     if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                        return new Result(true, "Webhook válido.");
+                        return new Result(true, "Webhook 可用。");
                     }
                     return new Result(false, response.statusCode() == 404
-                            ? "Discord no encontró ese webhook."
-                            : "Discord respondió HTTP " + response.statusCode() + ".");
+                            ? "Discord 未找到该 Webhook。"
+                            : "Discord 响应状态：HTTP " + response.statusCode() + ".");
                 });
     }
 
@@ -76,7 +76,7 @@ public final class PersonalWebhookClient {
         try {
             body = multipart(boundary, payloadJson(context, filename), filename, image.bytes());
         } catch (IOException exception) {
-            return CompletableFuture.completedFuture(new Result(false, "No se pudo preparar el mensaje."));
+            return CompletableFuture.completedFuture(new Result(false, "无法生成消息。"));
         }
         return sendOnce(uri, boundary, body).thenCompose(response -> {
             if (response.statusCode() != 429) {
@@ -87,25 +87,25 @@ public final class PersonalWebhookClient {
                             CompletableFuture.delayedExecutor(retryMillis, TimeUnit.MILLISECONDS))
                     .thenCompose(ignored -> sendOnce(uri, boundary, body))
                     .thenApply(retried -> result(retried.statusCode()));
-        }).exceptionally(error -> new Result(false, "No fue posible conectar con Discord."));
+        }).exceptionally(error -> new Result(false, "无法连接 Discord。"));
     }
 
     static URI parseWebhook(String value) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("El webhook está vacío.");
+            throw new IllegalArgumentException("请填写 Webhook 地址。");
         }
         URI uri;
         try {
             uri = URI.create(value.strip());
         } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("El webhook no es una URL válida.");
+            throw new IllegalArgumentException("Webhook 地址格式无效。");
         }
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         if (!"https".equalsIgnoreCase(uri.getScheme()) || !ALLOWED_HOSTS.contains(host)
                 || (uri.getPort() != -1 && uri.getPort() != 443)
                 || uri.getUserInfo() != null || uri.getFragment() != null
                 || !WEBHOOK_PATH.matcher(uri.getPath()).matches()) {
-            throw new IllegalArgumentException("Usa un webhook oficial de Discord.");
+            throw new IllegalArgumentException("请使用 Discord 官方 Webhook 地址。");
         }
         return uri;
     }
@@ -125,12 +125,12 @@ public final class PersonalWebhookClient {
             return new Result(true, "");
         }
         if (statusCode == 404) {
-            return new Result(false, "Discord no encontró el webhook.");
+            return new Result(false, "Discord 未找到该 Webhook。");
         }
         if (statusCode == 429) {
-            return new Result(false, "Discord continúa limitando ese webhook.");
+            return new Result(false, "Discord 暂时限制了此 Webhook 的请求频率。");
         }
-        return new Result(false, "Discord respondió HTTP " + statusCode + ".");
+        return new Result(false, "Discord 响应状态：HTTP " + statusCode + ".");
     }
 
     private static long retryMillis(HttpResponse<?> response) {
@@ -176,7 +176,7 @@ public final class PersonalWebhookClient {
                     .append("\",\"inline\":true}");
         }
         String description = context.caption() == null || context.caption().isBlank()
-                ? "📸 Un nuevo recuerdo" : limitCodePoints(context.caption().strip(), 200);
+                ? "新的回忆" : limitCodePoints(context.caption().strip(), 200);
         return new StringBuilder("{")
                 .append("\"username\":\"Minemories\",")
                 .append("\"allowed_mentions\":{\"parse\":[]},")
@@ -186,7 +186,7 @@ public final class PersonalWebhookClient {
                 .append("\"description\":\"").append(json(description)).append("\",")
                 .append("\"fields\":[").append(fields).append("],")
                 .append("\"image\":{\"url\":\"attachment://").append(json(filename)).append("\"},")
-                .append("\"footer\":{\"text\":\"Minemories • destino personal\"},")
+                .append("\"footer\":{\"text\":\"Minemories · 个人发布\"},")
                 .append("\"timestamp\":\"").append(DateTimeFormatter.ISO_INSTANT.format(Instant.now())).append("\"")
                 .append("}]}").toString();
     }

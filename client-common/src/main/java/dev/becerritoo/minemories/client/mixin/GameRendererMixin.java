@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.client.mixin;
 
+import dev.becerritoo.minemories.client.ViewfinderMeter;
 import dev.becerritoo.minemories.client.CaptureManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -17,8 +18,19 @@ abstract class GameRendererMixin {
     @Final
     private Minecraft minecraft;
 
+    @Inject(method = "renderLevel", at = @At("RETURN"))
+    private void minemories$sampleScene(CallbackInfo callback) {
+        ViewfinderMeter.render(minecraft.gameRenderer.mainRenderTarget());
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void minemories$release(CallbackInfo callback) {
+        ViewfinderMeter.release();
+    }
+
     @Inject(method = "render", at = @At("RETURN"))
     private void minemories$captureCleanFrame(CallbackInfo callback) {
+        if (minecraft.level == null) ViewfinderMeter.release();
         CaptureManager.afterFrameRendered(minecraft);
     }
 }

@@ -215,7 +215,7 @@ final class MinecraftUploadService implements AutoCloseable {
                     var world = Bukkit.getWorld(at.world());
                     delivered = world != null && cameras.deliverPrint(Bukkit.getPlayer(ticket.playerId()),
                             new org.bukkit.Location(world, at.x() + 0.5, at.y() + 0.5, at.z() + 0.5),
-                            upload.photoId, upload.instaxPixels, ticket.playerName(), upload.caption, upload.stock);
+                            upload.photoId, upload.instaxPixels, ticket.playerName(), upload.caption, upload.stock, ticket.capture().info());
                 }
                 DeliveryResult status = DeliveryResult.of(print, delivered, ticket.publishToDiscord(), result, upload.stock);
                 sendResult(ticket.playerId(), upload.requestId, status.success(), status.message());

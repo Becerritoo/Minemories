@@ -85,7 +85,7 @@ final class DarkroomScreen extends Screen {
     }
 
     private void change(int ev, int warmth, int amount, boolean corners) {
-        profile = new PhotoProfile(initial.lens(), Math.clamp(ev, -4, 4), Math.clamp(warmth, -2, 2), amount, corners, initial.optics(), initial.stock());
+        profile = new PhotoProfile(initial.lens(), Math.clamp(ev, -4, 4), Math.clamp(warmth, -2, 2), amount, corners, initial.optics(), initial.stock(), initial.settings());
         original = false;
         update();
     }
@@ -155,7 +155,7 @@ final class DarkroomScreen extends Screen {
         g.centeredText(font, Component.literal(original ? "A   /   原片" : "B  /  " + profile.stock().title + " · " + profile.lens().title),
                 center, top + 11, 0xffa5dddc);
         g.centeredText(font, Component.literal(profile.exposure()), center, top + 42, GOLD);
-        g.centeredText(font, Component.literal("WB  " + (profile.warmth() > 0 ? "+" : "") + profile.warmth()),
+        g.centeredText(font, Component.literal("微调  " + (profile.warmth() > 0 ? "+" : "") + profile.warmth()),
                 center, top + 67, 0xffb3dcec);
         int area = controls - left - 28;
         int mid = left + 10 + area / 2;

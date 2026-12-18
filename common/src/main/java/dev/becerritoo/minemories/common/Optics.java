@@ -10,7 +10,7 @@ public record Optics(int mm, Mode mode, int aperture, int shutter, int iso) {
     public static final Optics STANDARD = new Optics(35, Mode.AUTO, 2, 2, 0);
 
     public Optics {
-        if ((mm != 35 && mm != 50 && mm != 85 && mm != 135) || mode == null
+        if ((mm != 35 && mm != 50 && mm != 85 && mm != 135 && mm != 200) || mode == null
                 || aperture < 0 || aperture >= STOPS.length || shutter < 0 || shutter >= SPEEDS.length
                 || iso < 0 || iso > 6) throw new IllegalArgumentException("无效镜头或曝光档位");
     }
@@ -38,12 +38,17 @@ public record Optics(int mm, Mode mode, int aperture, int shutter, int iso) {
 
     /** 代拍具有真实射线深度；取中心 5×5 的中值对焦，避免单像素跳焦。 */
     public void focus(BufferedImage image, double[] depth) {
-        if (mm == 35 && mode == Mode.AUTO || aperture >= 5) return;
+        focus(image, depth, CaptureSettings.STANDARD);
+    }
+
+    public void focus(BufferedImage image, double[] depth, CaptureSettings settings) {
+        if (aperture >= 5 || (mm == 35 && mode == Mode.AUTO && settings.focus() == CaptureSettings.Focus.AFC)) return;
         int w = image.getWidth(), h = image.getHeight();
         double[] center = new double[25];
         for (int n = 0; n < 25; n++) center[n] = depth[(h / 2 - 2 + n / 5) * w + w / 2 - 2 + n % 5];
         java.util.Arrays.sort(center);
-        double focus = 1 / Math.max(0.5, center[12]);
+        double target = settings.focus() == CaptureSettings.Focus.AFC ? center[12] : settings.meters();
+        double focus = 1 / Math.max(0.5, target);
         double strength = 10 * zoom() / Math.pow(2, aperture / 2.0);
         int[] src = image.getRGB(0, 0, w, h, null, 0, w);
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -62,7 +67,7 @@ public record Optics(int mm, Mode mode, int aperture, int shutter, int iso) {
                 b += pixel & 255;
                 count++;
             }
-            image.setRGB(x, y, (r / count << 16) | (g / count << 8) | b / count);
+            image.setRGB(x, y, (src[index] & 0xff000000) | (r / count << 16) | (g / count << 8) | b / count);
         }
     }
 }

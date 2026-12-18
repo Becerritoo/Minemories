@@ -1,0 +1,57 @@
+package dev.becerritoo.minemories.client;
+
+import dev.becerritoo.minemories.common.CaptureSettings;
+import dev.becerritoo.minemories.common.Optics;
+import dev.becerritoo.minemories.common.PhotoProfile;
+import java.awt.image.BufferedImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+/** 快门瞬间在客户端线程采集稀疏深度；异步冲洗不再访问世界。 */
+final class FocusPlane {
+    private static final int W = 41, H = 25;
+    private final double[] depth = new double[W * H];
+
+    private FocusPlane() { }
+
+    static FocusPlane capture(Minecraft client, PhotoProfile profile) {
+        var lens = profile.optics();
+        if (lens.aperture() >= 5 || (lens.mm() == 35 && lens.mode() == Optics.Mode.AUTO
+                && profile.settings().focus() == CaptureSettings.Focus.AFC)) return null;
+        var camera = client.gameRenderer.mainCamera();
+        var target = client.gameRenderer.mainRenderTarget();
+        Vec3 eye = camera.position(), forward = new Vec3(camera.forwardVector());
+        double vertical = Math.tan(Math.toRadians(camera.getFov() * 0.5)) / lens.zoom();
+        Vec3 up = new Vec3(camera.upVector()).scale(vertical);
+        Vec3 left = new Vec3(camera.leftVector()).scale(vertical * target.width / Math.max(1, target.height));
+        var player = client.player;
+        var boxes = client.level.getEntities(player, player.getBoundingBox().inflate(64),
+                e -> e.canBeHitByProjectile() && !e.isInvisibleTo(player)).stream()
+                .map(e -> e.getBoundingBox()).toList();
+        FocusPlane plane = new FocusPlane();
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            Vec3 ray = forward.add(up.scale(1 - (2.0 * y + 1) / H)).add(left.scale(1 - (2.0 * x + 1) / W));
+            Vec3 end = eye.add(ray.normalize().scale(64));
+            var hit = client.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+            double range = hit.getType() == HitResult.Type.MISS ? Double.POSITIVE_INFINITY : eye.distanceTo(hit.getLocation());
+            for (var box : boxes) {
+                Vec3 point = box.clip(eye, end).orElse(null);
+                if (point != null) range = Math.min(range, eye.distanceTo(point));
+            }
+            plane.depth[y * W + x] = range / ray.length();
+        }
+        return plane;
+    }
+
+    void apply(BufferedImage image, PhotoProfile profile) {
+        int w = image.getWidth(), h = image.getHeight();
+        if (w < 5 || h < 5) return;
+        double[] field = new double[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            field[y * w + x] = depth[(y * H / h) * W + x * W / w];
+        }
+        profile.optics().focus(image, field, profile.settings());
+    }
+}

@@ -118,7 +118,7 @@ final class ServerSceneRenderer {
         }
         accentTerrainEdges(photograph, depth);
         drawEntities(scene, photograph, depth, tanHorizontal, tanVertical);
-        profile.optics().focus(photograph, depth);
+        profile.optics().focus(photograph, depth, profile.settings());
         profile.develop(photograph);
 
         BufferedImage instax = new BufferedImage(MAP_SIZE, MAP_SIZE, BufferedImage.TYPE_INT_RGB);

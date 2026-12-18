@@ -41,7 +41,7 @@ public final class PreviewScreen extends Screen {
     private boolean disposed;
     private long instaxGeneration;
     private InstaxSettings renderedInstaxSettings;
-    private Component status = Component.literal("Revisa la fotografía antes de publicarla.");
+    private Component status = Component.literal("请检查照片和发布选项。");
     private boolean textureRegistered;
     private boolean saved;
     private boolean uploading;
@@ -91,9 +91,9 @@ public final class PreviewScreen extends Screen {
         int contentLeft = panelLeft + PANEL_PADDING;
         int contentWidth = panelWidth - PANEL_PADDING * 2;
         caption = new EditBox(font, contentLeft, controlsTop + 17,
-                contentWidth, 20, Component.literal("Pie de foto"));
+                contentWidth, 20, Component.literal("照片说明"));
         caption.setMaxLength(1000);
-        caption.setHint(Component.literal("Agrega un pie de foto opcional…"));
+        caption.setHint(Component.literal("添加照片说明（可选）"));
         caption.setValue(captionDraft);
         addRenderableWidget(caption);
 
@@ -101,7 +101,7 @@ public final class PreviewScreen extends Screen {
                 .bounds(panelLeft + panelWidth - 25, panelTop + 4, 20, 20).build());
 
         if (photo.cameraCapture()) {
-            addRenderableWidget(Button.builder(Component.literal("Lab"), button -> {
+            addRenderableWidget(Button.builder(Component.literal("暗房"), button -> {
                 if (uploading) return;
                 minecraft.gui.setScreen(new DarkroomScreen(negative, profile, photo, caption.getValue()));
             }).bounds(panelLeft + 119, panelTop + 4, panelWidth - 246, 20).build());
@@ -114,18 +114,18 @@ public final class PreviewScreen extends Screen {
                 }
             }).bounds(panelLeft + 5, panelTop + 4, 112, 20).build());
 
-            addRenderableWidget(Button.builder(Component.literal("Editar Instax"), button -> openInstaxEditor())
+            addRenderableWidget(Button.builder(Component.literal("相纸设置"), button -> openInstaxEditor())
                     .bounds(panelLeft + panelWidth - 125, panelTop + 4, 96, 20).build());
         }
 
         ClientConfig config = MinemoriesClient.config();
-        coordinates = addRenderableWidget(Checkbox.builder(Component.literal("Enviar coordenadas"), font)
+        coordinates = addRenderableWidget(Checkbox.builder(Component.literal("附带坐标"), font)
                 .pos(contentLeft, controlsTop + 43).selected(config.includeCoordinates)
                 .onValueChange((widget, checked) -> config.includeCoordinates = checked).build());
-        saveLocal = addRenderableWidget(Checkbox.builder(Component.literal("Guardar copia local"), font)
+        saveLocal = addRenderableWidget(Checkbox.builder(Component.literal("保存到本地"), font)
                 .pos(panelLeft + panelWidth / 2, controlsTop + 43).selected(config.saveLocalCopy)
                 .onValueChange((widget, checked) -> config.saveLocalCopy = checked).build());
-        cleanHud = addRenderableWidget(Checkbox.builder(Component.literal("HUD limpio en la próxima foto"), font)
+        cleanHud = addRenderableWidget(Checkbox.builder(Component.literal("普通截图隐藏界面"), font)
                 .pos(contentLeft, controlsTop + 63).selected(config.cleanHud)
                 .onValueChange((widget, checked) -> config.cleanHud = checked).build());
 
@@ -135,12 +135,13 @@ public final class PreviewScreen extends Screen {
         int sendWidth = Math.max(1, available * 45 / 100);
         int saveWidth = Math.max(1, available * 30 / 100);
         int cancelWidth = Math.max(1, available - sendWidth - saveWidth);
-        sendButton = addRenderableWidget(Button.builder(Component.literal("Enviar a Discord"), button -> publish())
+        sendButton = addRenderableWidget(Button.builder(Component.literal("发布至 Discord"), button -> publish())
                 .bounds(contentLeft, buttonY, sendWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal(photo.cameraCapture() ? "Imprimir Instax" : "Solo guardar"),
+        addRenderableWidget(Button.builder(Component.literal(!photo.cameraCapture() ? "仅保存" :
+                profile.stock() == dev.becerritoo.minemories.common.FilmStock.INSTANT ? "冲印照片" : "提交底片"),
                         button -> saveOnly())
                 .bounds(contentLeft + sendWidth + gap, buttonY, saveWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancelar"), button -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("取消"), button -> onClose())
                 .bounds(contentLeft + sendWidth + gap + saveWidth + gap, buttonY, cancelWidth, 20).build());
         setInitialFocus(caption);
     }
@@ -150,14 +151,14 @@ public final class PreviewScreen extends Screen {
             return;
         }
         if (!NetworkBridge.hasAvailableDestination()) {
-            status = Component.literal("§eConfigura un destino de Discord para continuar.");
+            status = Component.literal("§e请先设置 Discord 发布目标。");
             openSettings();
             return;
         }
         uploading = true;
         sendButton.active = false;
         savePreferences();
-        status = Component.literal("§ePreparando la publicación…");
+        status = Component.literal("§e正在准备发布…");
         if (saveLocal.selected() && !saved) {
             saveInBackground(false);
         }
@@ -184,8 +185,8 @@ public final class PreviewScreen extends Screen {
         if (queuePosition > 0) {
             if (minecraft.player != null) {
                 String queued = queuePosition == 1
-                        ? "§aFotografía en cola."
-                        : "§eFotografía en cola (posición " + queuePosition + ").";
+                        ? "§a照片已加入队列。"
+                        : "§e已加入队列，当前位置：" + queuePosition + "。";
                 minecraft.player.sendSystemMessage(Component.literal(queued));
             }
             onClose();
@@ -227,7 +228,7 @@ public final class PreviewScreen extends Screen {
                 });
         if (queuePosition > 0) {
             if (minecraft.player != null) {
-                minecraft.player.sendSystemMessage(Component.literal("§aInstax enviada para impresión."));
+                minecraft.player.sendSystemMessage(Component.literal("§a照片已提交，正在等待服务器确认。"));
             }
             onClose();
         } else {
@@ -243,14 +244,14 @@ public final class PreviewScreen extends Screen {
             }
             return;
         }
-        status = Component.literal("§eGuardando copia local…");
+        status = Component.literal("§e正在保存照片…");
         PhotoStorage.save(photo).whenComplete((path, error) -> minecraft.execute(() -> {
             if (error != null) {
-                status = Component.literal("§cNo se pudo guardar: " + error.getMessage());
+                status = Component.literal("§c无法保存照片，请检查存储空间及目录权限。");
                 return;
             }
             saved = true;
-            status = Component.literal("§aGuardada en " + relative(path));
+            status = Component.literal("§a已保存至 " + relative(path));
             if (closeAfter) {
                 onClose();
             }
@@ -296,7 +297,7 @@ public final class PreviewScreen extends Screen {
     }
 
     private Component previewModeText() {
-        return Component.literal(showInstax ? "Vista: Instax" : "Vista: Foto");
+        return Component.literal(showInstax ? "预览：相纸" : "预览：全图");
     }
 
     private void requestInstaxPreview() {
@@ -311,7 +312,7 @@ public final class PreviewScreen extends Screen {
                     }
                     instaxGenerating = false;
                     if (error != null) {
-                        status = Component.literal("§cNo se pudo generar la vista Instax.");
+                        status = Component.literal("§c无法生成相纸预览。");
                         return;
                     }
                     destroyInstaxTexture();
@@ -363,7 +364,7 @@ public final class PreviewScreen extends Screen {
             } else {
                 context.fill(x, y, x + drawSize, y + drawSize, 0xff18181c);
                 context.centeredText(font,
-                        Component.literal(instaxGenerating ? "Preparando Instax…" : "Vista no disponible"),
+                        Component.literal(instaxGenerating ? "正在生成预览…" : "预览暂不可用"),
                         width / 2, y + drawSize / 2 - 4, 0xdddddd);
             }
         } else {
@@ -377,7 +378,7 @@ public final class PreviewScreen extends Screen {
                     drawWidth, drawHeight, photo.width(), photo.height(), photo.width(), photo.height());
         }
         context.fill(panelLeft, controlsTop - 4, panelLeft + panelWidth, panelTop + panelHeight, 0xf01b1b22);
-        context.text(font, Component.literal("Pie de foto"),
+        context.text(font, Component.literal("照片说明"),
                 panelLeft + PANEL_PADDING, controlsTop + 5, 0xdddddd);
         String visibleStatus = font.plainSubstrByWidth(status.getString(), panelWidth - PANEL_PADDING * 2);
         context.text(font, Component.literal(visibleStatus),

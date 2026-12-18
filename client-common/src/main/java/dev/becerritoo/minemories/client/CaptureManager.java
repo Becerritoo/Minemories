@@ -32,7 +32,7 @@ public final class CaptureManager {
             return true;
         }
         captureToken = cameraCaptureToken == null ? "" : cameraCaptureToken;
-        if (MinemoriesClient.config().cleanHud) {
+        if (!captureToken.isEmpty() || CameraAimController.isAimingCamera(client) || MinemoriesClient.config().cleanHud) {
             previousHudHidden = client.gui.hud.isHidden();
             if (!previousHudHidden) {
                 client.gui.hud.toggle();
@@ -57,16 +57,17 @@ public final class CaptureManager {
 
     private static void captureFramebuffer(Minecraft client) {
         try {
-            Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> onImage(client, image));
+            var plane = captureToken.isEmpty() ? null : FocusPlane.capture(client, PhotoProfile.fromToken(captureToken));
+            Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> onImage(client, image, plane));
         } catch (RuntimeException exception) {
             CAPTURING.set(false);
             captureToken = "";
-            notifyFailure(client, exception.getMessage());
+            notifyFailure(client, exception);
         }
     }
 
     /** 通过临时文件取得 PNG 字节；成功打开预览后由界面负责释放原图。 */
-    private static void onImage(Minecraft client, NativeImage image) {
+    private static void onImage(Minecraft client, NativeImage image, FocusPlane plane) {
         Path temporary = null;
         try {
             temporary = Files.createTempFile("minemories-preview-", ".png");
@@ -75,7 +76,7 @@ public final class CaptureManager {
             String token = captureToken;
             captureToken = "";
             PhotoData photo = new PhotoData(bytes, image.getWidth(), image.getHeight(),
-                    System.currentTimeMillis(), token);
+                    System.currentTimeMillis(), token, plane);
             client.execute(() -> {
                 CAPTURING.set(false);
                 if (client.player == null || client.level == null) {
@@ -94,7 +95,7 @@ public final class CaptureManager {
             image.close();
             CAPTURING.set(false);
             captureToken = "";
-            notifyFailure(client, exception.getMessage());
+            notifyFailure(client, exception);
         } finally {
             if (temporary != null) {
                 try {
@@ -105,10 +106,11 @@ public final class CaptureManager {
         }
     }
 
-    private static void notifyFailure(Minecraft client, String reason) {
+    private static void notifyFailure(Minecraft client, Exception failure) {
+        System.getLogger("Minemories").log(System.Logger.Level.WARNING, "截图失败", failure);
         client.execute(() -> {
             if (client.player != null) {
-                client.player.sendSystemMessage(Component.literal("§cMinemories no pudo capturar la imagen: " + reason));
+                client.player.sendSystemMessage(Component.literal("§c无法拍摄，请稍后重试。"));
             }
         });
     }

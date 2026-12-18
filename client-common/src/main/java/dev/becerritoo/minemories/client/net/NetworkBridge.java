@@ -47,7 +47,7 @@ public final class NetworkBridge {
                     && MinemoriesClient.platform().serverAvailable();
         } catch (RuntimeException exception) {
             LOGGER.log(System.Logger.Level.WARNING,
-                    "No se pudo solicitar el disparo de cámara al servidor.", exception);
+                    "无法发送快门请求。", exception);
             return false;
         }
     }
@@ -99,7 +99,7 @@ public final class NetworkBridge {
         List<ClientConfig.PersonalWebhook> personal = !storeOnly && config.usesPersonal(available)
                 ? config.enabledPersonalWebhooks() : List.of();
         if (!sendServer && personal.isEmpty()) {
-            callback.complete(false, "No hay ningún destino de Discord configurado.");
+            callback.complete(false, "尚未设置 Discord 发布目标。");
             return -1;
         }
 
@@ -118,7 +118,7 @@ public final class NetworkBridge {
             int queuedPhotos = QUEUE.size() + (activeUpload == null ? 0 : 1);
             long newTotalBytes = retainedSourceBytes + photo.pngBytes().length;
             if (queuedPhotos >= config.maxQueuedPhotos || newTotalBytes > MAX_QUEUED_SOURCE_BYTES) {
-                callback.complete(false, "La cola de fotografías está llena.");
+                callback.complete(false, "照片队列已满，请稍后再试。");
                 return -1;
             }
             QUEUE.addLast(upload);
@@ -127,8 +127,8 @@ public final class NetworkBridge {
             scheduleDrainLocked(0L);
         }
         callback.progress(position == 1
-                ? "Preparando la publicación…"
-                : "Fotografía añadida a la cola (posición " + position + ").");
+                ? "正在准备发布…"
+                : "已加入队列，当前位置：" + position + "。");
         return position;
     }
 
@@ -142,7 +142,7 @@ public final class NetworkBridge {
             long remaining = nextUploadAtMillis - System.currentTimeMillis();
             if (remaining > 0L) {
                 QUEUE.peekFirst().callback.progress(
-                        "Esperando " + ((remaining + 999L) / 1000L) + " s para publicar…");
+                        "请等待 " + ((remaining + 999L) / 1000L) + " 秒后发布…");
                 scheduleDrainLocked(remaining);
                 return;
             }
@@ -158,8 +158,8 @@ public final class NetworkBridge {
 
     private static void requestTicket(QueuedUpload upload) {
         if (!serverAvailable()) {
-            destinationComplete(upload, "servidor", false,
-                    "El servidor no tiene disponible Minemories Paper.", 0);
+            destinationComplete(upload, "服务器", false,
+                    "服务器未启用摄影服务。", 0);
             if (!upload.personalDestinations.isEmpty()) {
                 prepareAndDispatch(upload, null);
             }
@@ -174,10 +174,10 @@ public final class NetworkBridge {
             MinemoriesClient.platform().sendToServer(request);
         } catch (RuntimeException exception) {
             LOGGER.log(System.Logger.Level.WARNING,
-                    "No se pudo solicitar autorización para publicar la fotografía.", exception);
+                    "无法申请照片发布授权。", exception);
             PENDING.remove(requestId);
-            destinationComplete(upload, "servidor", false,
-                    "No se pudo contactar al servidor.", 0);
+            destinationComplete(upload, "服务器", false,
+                    "无法连接服务器。", 0);
             if (!upload.personalDestinations.isEmpty()) {
                 prepareAndDispatch(upload, null);
             }
@@ -187,8 +187,8 @@ public final class NetworkBridge {
             QueuedUpload expired = PENDING.remove(requestId);
             if (expired != null) {
                 Minecraft.getInstance().execute(() -> {
-                    destinationComplete(expired, "servidor", false,
-                            "El servidor no respondió.", 0);
+                    destinationComplete(expired, "服务器", false,
+                            "服务器未响应。", 0);
                     if (!expired.personalDestinations.isEmpty()) {
                         prepareAndDispatch(expired, null);
                     }
@@ -208,7 +208,7 @@ public final class NetworkBridge {
 
     public static void disconnected() {
         CameraAimController.reset();
-        clearQueue("Te desconectaste del servidor.");
+        clearQueue("与服务器的连接已断开。");
     }
 
     private static void handleResponse(byte[] data) {
@@ -224,6 +224,12 @@ public final class NetworkBridge {
             handleUploadResult(data);
         } else if (opcode == Protocol.VIEWFINDER) {
             CameraAimController.setFocalLength(Protocol.viewfinderMm(data));
+        } else if (opcode == Protocol.CAMERA_STATUS) {
+            try {
+                CameraAimController.setStatus(Protocol.decodeStatus(data));
+            } catch (Protocol.ProtocolException ignored) {
+                // 保留独立的旧版焦距读数。
+            }
         } else if (opcode == Protocol.CAMERA_TRIGGER) {
             handleCameraTrigger(data);
         } else if (opcode == Protocol.ALBUM_BEGIN || opcode == Protocol.ALBUM_CHUNK) {
@@ -237,7 +243,7 @@ public final class NetworkBridge {
             Minecraft client = Minecraft.getInstance();
             if (!CaptureManager.start(client, trigger.captureToken()) && client.player != null) {
                 client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                        "§eCierra la pantalla actual para usar la cámara."));
+                        "§e请先关闭当前界面再拍照。"));
             }
         } catch (Protocol.ProtocolException ignored) {
         }
@@ -255,14 +261,14 @@ public final class NetworkBridge {
             return;
         }
         if (!response.accepted() || response.expiresAtEpochMillis() <= System.currentTimeMillis()) {
-            String reason = response.accepted() ? "La autorización del servidor venció." : response.message();
-            destinationComplete(pending, "servidor", false, reason, 0);
+            String reason = response.accepted() ? "拍摄授权已过期。" : response.message();
+            destinationComplete(pending, "服务器", false, reason, 0);
             if (!pending.personalDestinations.isEmpty()) {
                 prepareAndDispatch(pending, null);
             }
             return;
         }
-        pending.callback.progress("Preparando la imagen…");
+        pending.callback.progress("正在处理照片…");
         prepareAndDispatch(pending, response);
     }
 
@@ -287,8 +293,8 @@ public final class NetworkBridge {
                     }
                     if (error != null) {
                         LOGGER.log(System.Logger.Level.WARNING,
-                                "No se pudo preparar la fotografía para publicación.", error);
-                        completeRemainingAsFailure(upload, readableError(error));
+                                "无法处理待发布的照片。", error);
+                        completeRemainingAsFailure(upload, "无法处理照片，请调整图片尺寸后重试。");
                         return;
                     }
                     if (ticket != null) {
@@ -321,17 +327,17 @@ public final class NetworkBridge {
             scheduleChunkFallback(outgoingTransfer);
         } catch (RuntimeException exception) {
             LOGGER.log(System.Logger.Level.WARNING,
-                    "No se pudo iniciar la transferencia de la fotografía.", exception);
+                    "无法开始传输照片。", exception);
             synchronized (QUEUE_LOCK) {
                 if (outgoingTransfer != null && outgoingTransfer.upload == upload) {
                     outgoingTransfer = null;
                 }
             }
-            destinationComplete(upload, "servidor", false,
-                    "No se pudo iniciar la transferencia al servidor.", 0);
+            destinationComplete(upload, "服务器", false,
+                    "无法开始上传，请稍后重试。", 0);
             return;
         }
-        upload.callback.progress("Publicando la fotografía…");
+        upload.callback.progress("正在提交照片…");
         CompletableFuture.delayedExecutor(45, TimeUnit.SECONDS).execute(() ->
                 Minecraft.getInstance().execute(() -> timeoutTransfer(ticket.requestId(), upload)));
     }
@@ -366,7 +372,7 @@ public final class NetworkBridge {
                     .whenComplete((result, error) -> Minecraft.getInstance().execute(() -> {
                         if (error != null) {
                             destinationComplete(upload, destination.name, false,
-                                    "No fue posible conectar con Discord.", 0);
+                                    "无法连接 Discord。", 0);
                         } else {
                             destinationComplete(upload, destination.name, result.success(), result.reason(), 0);
                         }
@@ -395,14 +401,14 @@ public final class NetworkBridge {
                         Protocol.encodeUploadChunk(transfer.ticket.requestId(), index, chunk));
             } catch (RuntimeException exception) {
                 LOGGER.log(System.Logger.Level.WARNING,
-                        "Se interrumpió el envío de fragmentos de la fotografía.", exception);
+                        "照片分片传输中断。", exception);
                 synchronized (QUEUE_LOCK) {
                     if (outgoingTransfer == transfer) {
                         outgoingTransfer = null;
                     }
                 }
-                destinationComplete(transfer.upload, "servidor", false,
-                        "Se interrumpió la transferencia al servidor.", 0);
+                destinationComplete(transfer.upload, "服务器", false,
+                        "上传已中断。", 0);
                 return;
             }
         }
@@ -424,7 +430,7 @@ public final class NetworkBridge {
             outgoingTransfer = null;
         }
         transfer.upload.serverMessage = result.message();
-        destinationComplete(transfer.upload, "servidor", result.success(), result.message(),
+        destinationComplete(transfer.upload, "服务器", result.success(), result.message(),
                 transfer.ticket.cooldownSeconds());
     }
 
@@ -435,8 +441,8 @@ public final class NetworkBridge {
             }
             outgoingTransfer = null;
         }
-        destinationComplete(upload, "servidor", false,
-                "El servidor no confirmó la publicación.", 0);
+        destinationComplete(upload, "服务器", false,
+                "尚未收到服务器确认。", 0);
     }
 
     private static void completeRemainingAsFailure(QueuedUpload upload, String reason) {
@@ -454,7 +460,7 @@ public final class NetworkBridge {
         if (success) {
             upload.successfulDestinations++;
         } else if (upload.firstFailure == null) {
-            String readable = reason == null || reason.isBlank() ? "no se pudo publicar" : reason;
+            String readable = reason == null || reason.isBlank() ? "无法发布照片" : reason;
             upload.firstFailure = destination + ": " + readable;
         }
         upload.cooldownSeconds = Math.max(upload.cooldownSeconds, cooldownSeconds);
@@ -489,13 +495,13 @@ public final class NetworkBridge {
         if (upload.expectedDestinations == 1 && upload.serverMessage != null && !upload.serverMessage.isBlank()) {
             message = upload.serverMessage;
         } else if (success) {
-            message = upload.expectedDestinations == 1 ? "Recuerdo publicado en Discord."
-                    : "Fotografía enviada a " + upload.expectedDestinations + " destinos.";
+            message = upload.expectedDestinations == 1 ? "照片已发布至 Discord。"
+                    : "照片已发送至 " + upload.expectedDestinations + " 个目标。";
         } else if (upload.successfulDestinations > 0) {
-            message = "Fotografía enviada a " + upload.successfulDestinations + " de "
-                    + upload.expectedDestinations + " destinos.";
+            message = "照片已发送至 " + upload.successfulDestinations + " / "
+                    + upload.expectedDestinations + " 个目标。";
         } else {
-            message = "No se pudo publicar la fotografía"
+            message = "照片发布失败"
                     + (upload.firstFailure == null ? "." : ": " + upload.firstFailure);
         }
         if (upload.expectedDestinations > 1 && upload.successfulDestinations > 0 && upload.serverMessage != null) {
@@ -546,25 +552,16 @@ public final class NetworkBridge {
         return count <= maximum ? stripped : stripped.substring(0, stripped.offsetByCodePoints(0, maximum));
     }
 
-    private static String readableError(Throwable error) {
-        Throwable current = error;
-        while (current.getCause() != null
-                && (current.getMessage() == null || current instanceof java.util.concurrent.CompletionException)) {
-            current = current.getCause();
-        }
-        return current.getMessage() == null ? "No se pudo preparar la fotografía." : current.getMessage();
-    }
-
     private static PersonalWebhookClient.UploadContext personalContext(String caption, boolean coordinates) {
         Minecraft client = Minecraft.getInstance();
-        String playerName = client.player == null ? "Jugador" : client.player.getName().getString();
+        String playerName = client.player == null ? "玩家" : client.player.getName().getString();
         String serverName = "Minecraft";
         if (client.getCurrentServer() != null) {
             serverName = client.getCurrentServer().name;
         } else if (client.isLocalServer()) {
-            serverName = "Mundo local";
+            serverName = "本地世界";
         }
-        String world = client.level == null ? "desconocido"
+        String world = client.level == null ? "未知"
                 : client.level.dimension().identifier().toString();
         BlockPos position = client.player == null ? BlockPos.ZERO : client.player.blockPosition();
         return new PersonalWebhookClient.UploadContext(playerName, serverName, caption, coordinates,

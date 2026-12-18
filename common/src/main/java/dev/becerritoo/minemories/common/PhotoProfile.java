@@ -3,7 +3,12 @@ package dev.becerritoo.minemories.common;
 import java.awt.image.BufferedImage;
 
 /** 快门时锁定的镜片与冲洗参数。EV 以半档为单位，色温和颗粒为离散档。 */
-public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics, FilmStock stock) {
+public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics, FilmStock stock,
+                           CaptureSettings settings) {
+    public PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics, FilmStock stock) {
+        this(lens, ev, warmth, grain, vignette, optics, stock, CaptureSettings.STANDARD);
+    }
+
     public PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics) {
         this(lens, ev, warmth, grain, vignette, optics, FilmStock.INSTANT);
     }
@@ -24,8 +29,8 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
     public static final PhotoProfile CLEAR = new PhotoProfile(Lens.CLEAR, 0, 0, 0, false);
 
     public PhotoProfile {
-        if (stock == null || optics == null || lens == null || ev < -4 || ev > 4 || warmth < -2 || warmth > 2 || grain < 0 || grain > 2) {
-            throw new IllegalArgumentException("Perfil fuera de rango");
+        if (settings == null || stock == null || optics == null || lens == null || ev < -4 || ev > 4 || warmth < -2 || warmth > 2 || grain < 0 || grain > 2) {
+            throw new IllegalArgumentException("无效的冲洗参数");
         }
     }
 
@@ -37,6 +42,8 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
     public String captureToken(String nonce) {
         if (equals(CLEAR)) return nonce;
         String lab = "lab1." + lens.name() + "." + ev + "." + warmth + "." + grain + "." + (vignette ? 1 : 0) + ".";
+        if (!settings.equals(CaptureSettings.STANDARD)) nonce = "s1." + settings.meter() + "." + settings.kelvin()
+                + "." + settings.focus() + "." + settings.distance() + "." + nonce;
         if (stock != FilmStock.INSTANT) nonce = "f1." + stock.name() + "." + nonce;
         if (optics.equals(Optics.STANDARD)) return lab + nonce;
         return lab + "o1." + optics.mm() + "." + optics.mode() + "." + optics.aperture() + "."
@@ -61,9 +68,17 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
                 String[] film = parts[6].split("\\.", 3);
                 if (film.length != 3 || film[2].isEmpty()) return CLEAR;
                 stock = FilmStock.valueOf(film[1]);
+                parts[6] = film[2];
+            }
+            CaptureSettings settings = CaptureSettings.STANDARD;
+            if (parts[6].startsWith("s1.")) {
+                String[] fields = parts[6].split("\\.", 6);
+                if (fields.length != 6 || fields[5].isEmpty()) return CLEAR;
+                settings = new CaptureSettings(CaptureSettings.Meter.valueOf(fields[1]), Integer.parseInt(fields[2]),
+                        CaptureSettings.Focus.valueOf(fields[3]), Integer.parseInt(fields[4]));
             }
             return new PhotoProfile(Lens.valueOf(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
-                    Integer.parseInt(parts[4]), parts[5].equals("1"), optics, stock);
+                    Integer.parseInt(parts[4]), parts[5].equals("1"), optics, stock, settings);
         } catch (IllegalArgumentException ignored) {
             return CLEAR;
         }
@@ -74,7 +89,9 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
         if (equals(CLEAR)) return;
         int width = image.getWidth(), height = image.getHeight();
         // sRGB -> 线性曝光 -> sRGB，查表避免逐像素 pow。
-        double gain = Math.pow(2, Math.clamp(ev / 2.0 + optics.stops(), -6.0, 6.0));
+        double compensation = optics.mode() == Optics.Mode.M ? 0 : settings.correction(image);
+        double balance = (settings.kelvin() - 5500) / 10000.0;
+        double gain = Math.pow(2, Math.clamp(ev / 2.0 + optics.stops() + compensation, -6.0, 6.0));
         double[] tone = new double[256];
         for (int i = 0; i < tone.length; i++) {
             double s = i / 255.0;
@@ -87,9 +104,9 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
             double dy = (y + 0.5) * 2 / height - 1;
             for (int x = 0; x < width; x++) {
                 int pixel = row[x];
-                double r = tone[(pixel >> 16) & 255] * (1 + warmth * 0.06);
+                double r = tone[(pixel >> 16) & 255] * (1 + warmth * 0.06 + balance);
                 double g = tone[(pixel >> 8) & 255];
-                double b = tone[pixel & 255] * (1 - warmth * 0.08);
+                double b = tone[pixel & 255] * (1 - warmth * 0.08 - balance);
                 double luma = 0.213 * r + 0.715 * g + 0.072 * b;
                 switch (lens) {
                     case CLEAR -> { }

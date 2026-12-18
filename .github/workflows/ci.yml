@@ -34,7 +34,7 @@ jobs:
           test -s "$ce" || { echo "::error::文件缺失或为空：$ce"; exit 1; }
           unzip -t "$ce"
           unzip -p "$ce" minemories/configuration/furniture.yml | cmp - craftengine/configuration/furniture.yml
-          for id in lens_amber lens_silver lens_polar lens_fade prime_50 prime_85 prime_135 tripod film_daylight film_portrait film_mono studio_negative studio_album studio_remote studio_darkroom; do
+          for id in camera camera_broken studio_focus studio_meter studio_balance prime_200 lens_amber lens_silver lens_polar lens_fade prime_50 prime_85 prime_135 tripod film_daylight film_portrait film_mono studio_negative studio_album studio_remote studio_darkroom; do
             root=minemories/resourcepack/assets/minemories
             unzip -p "$ce" minemories/configuration/items.yml | grep -F "minemories:$id:"
             for asset in items/$id.json models/item/$id.json textures/item/$id.png; do

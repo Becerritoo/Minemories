@@ -178,3 +178,31 @@ items:
         ground:
           rotation: any
           alignment: any
+  minemories:prime_200:
+    material: flint
+    item_model: minemories:prime_200
+    data:
+      item_name: '<!i><gold>200mm · 超长焦'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:studio_focus:
+    material: flint
+    item_model: minemories:studio_focus
+    data:
+      item_name: '<!i><gold>对焦'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:studio_meter:
+    material: flint
+    item_model: minemories:studio_meter
+    data:
+      item_name: '<!i><gold>测光'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:studio_balance:
+    material: flint
+    item_model: minemories:studio_balance
+    data:
+      item_name: '<!i><gold>白平衡'
+      components:
+        minecraft:max_stack_size: 1

@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.PhotoProfile;
 import org.bukkit.World;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,11 @@ class ServerSceneRendererTest {
         assertEquals(128, rendered.image().getHeight());
         assertEquals(128 * 128, rendered.mapPixels().length);
         assertNotEquals(rendered.image().getRGB(0, 0), rendered.image().getRGB(64, 40));
+        var silver = ServerSceneRenderer.render(scene, new PhotoProfile(PhotoProfile.Lens.SILVER, -2, 0, 0, false));
+        assertEquals(rendered.image().getRGB(0, 0), silver.image().getRGB(0, 0));
+        int center = silver.image().getRGB(64, 40);
+        assertNotEquals(rendered.image().getRGB(64, 40), center);
+        assertEquals((center & 255) * 0x010101, center & 0xffffff);
     }
 
     @Test

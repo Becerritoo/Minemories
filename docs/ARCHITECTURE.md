@@ -35,7 +35,7 @@ flowchart TB
 |`forge/`|ForgeGradle `[7.0.17,8)`、Forge 66.1.5、eventbus-validator 7.0.6。`mods.toml` 声明环境，JAR 清单指定 Mixin 配置。|
 |`neoforge/`|ModDevGradle 2.0.148、NeoForge 26.3.0.101，`neoforge.mods.toml` 声明依赖和 Mixin。|
 |`paper/`|Paper API `26.3.build.240-stable` 为编译期依赖。运行时使用 Bukkit/Paper、JDBC、JDK HTTP 和图像库。可选集成通过反射接入。`sqlite-jdbc:3.49.1.0` 仅在测试运行时声明。|
-|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷的物品定义、模型和贴图。与 Fabric 内置资源同名。|
+|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷、四款镜片的物品定义、模型和贴图。与 Fabric 内置资源同名。|
 |`tools/`|`TextureResizer.java` 是独立的 32×32 最近邻纹理转换工具，不是构建步骤。|
 |`gradle/`、`gradlew`、`gradle.properties`|Gradle 9.6.0 Wrapper、版本和缓存参数。构建脚本为 Groovy DSL，运行代码为 Java。|
 |`.github/workflows/`|`ci.yml` 检查 main 与 PR；`release.yml` 校验标签、构建、生成 SHA-256 和 GitHub Release；Modrinth、Hangar 发布工作流限定上游库，后者使用 Hangar 插件 0.1.4。|
@@ -134,7 +134,8 @@ sequenceDiagram
 图示是成功主线，未画出所有拒绝和超时分支。**拍摄令牌**用于在编辑后找回相机及修订号；**上传票据**用于授权一次传输；`requestId` 关联网络响应；`photoId` 关联照片、原片副本与拼块；`mapId` 标识游戏地图。它们不能互换。
 
 - **物品事件**：合成时用登记后的相机或胶卷替换模板，禁止 Shift 批量合成。物品持久数据容器（PDC）存身份、状态、修订号和签名。`onInteract` 处理装卸、瞄准；`fireShutter` 和 `onStopUsing` 消费同一个瞄准记录，`matches` 要求相机和修订号一致且瞄准不超过 60 秒。铁砧预览与取出分开，经验修补另有事件。
-- **客户端取景**：tick 开头 `CameraAimController` 识别带相机模型的望远镜；Mixin 去掉缩放和遮罩。`KeyboardMixin` 也能从普通截图进入。`CaptureManager` 临时隐藏 HUD，在 `GameRenderer` 完帧后恢复 HUD 并读帧缓冲，临时 PNG 转为 `PhotoData`。预览可直接保存原 PNG，编辑参数与标题随排队任务保存。
+- **客户端取景**：tick 开头 `CameraAimController` 识别带相机模型的望远镜；Mixin 去掉缩放和遮罩。`KeyboardMixin` 也能从普通截图进入。`CaptureManager` 临时隐藏 HUD，在 `GameRenderer` 完帧后恢复 HUD 并读帧缓冲，临时 PNG 转为 `PhotoData`。`DarkroomScreen` 通过 `PhotoLab` 生成缩略图与直方图，确认后异步从原 PNG 冲洗整幅照片，再交给 `PreviewScreen` 和已有队列。无调色时不重编码。
+- **机背与成像**：`CameraPanel` 管理玩家会话拨盘；`CameraService` 在定时结束时复核相机，再从副手 CE ID 和拨盘取得 `PhotoProfile`。客户端与 `ServerSceneRenderer` 共用它执行线性曝光、冷暖调整、镜片色调、暗角和颗粒。代拍在相纸合成前处理，客户端在 Instax 裁切和 JPEG 压缩前处理。
 - **编码与发送**：`NetworkBridge` 只处理一张活动照片，按数量及原 PNG 总量 64 MiB 管理队列。授权后组合服务器与个人限制，以 `CompletableFuture` 异步准备。`ImageEncoder` 尝试调低 JPEG 质量及缩小尺寸；独立的 `InstaxEncoder` 生成带边框地图及无边框母图，可复用预览像素。每次发送循环至多四片，另有 100 ms 后备调度；等待授权 12 秒、传输结果 45 秒。个人目的地直接走 HTTPS，实体相机即使只向个人发布也可能需 Paper 打印。普通 F2 不携带相机令牌。
 - **Paper 收图**：`issueTicket` 检查状态、权限、封禁、登录及适用的发布条件。`MinecraftUploadService.begin` 消费票据并检查传输声明、标题、并发名额和共享限流器。主线程按序组装；后台 `ImageSanitizer` 先读尺寸再完整解码，转 RGB 后重编码。`DiscordDelivery` 负责投递，游戏内物品和玩家反馈在主线程处理。不能把传输成功等同于一定拿到地图。
 - **无模组代拍**：`ServerCaptureService` 同时只运行一个请求。主线程以玩家当时的位置取已加载区块快照与实体数据；后台 `ServerSceneRenderer` 以 124×112 画面、射线和深度近似场景，组合为地图。当前仍进行 PNG 中转和 JPEG 编码，即使不发布。没有客户端的 512×512 母图。Geyser 属于外部协议转换环境，未见专用入口，不能保证与 Java 模组等价。

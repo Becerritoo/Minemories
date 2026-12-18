@@ -1,5 +1,7 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.FilmStock;
+
 import dev.becerritoo.minemories.common.Protocol;
 import dev.becerritoo.minemories.common.MapPaletteCodec;
 import org.bukkit.Bukkit;
@@ -61,18 +63,18 @@ final class MinecraftUploadService implements AutoCloseable {
             return;
         }
         if (incoming.containsKey(player.getUniqueId())) {
-            sendResult(player, begin.requestId(), false, "Ya tienes una fotografía en transferencia.");
+            sendResult(player, begin.requestId(), false, "上一张照片仍在传输。");
             return;
         }
 
         Optional<TicketService.PhotoTicket> consumed = tickets.consume(begin.token());
         if (consumed.isEmpty() || !consumed.get().playerId().equals(player.getUniqueId())) {
-            sendResult(player, begin.requestId(), false, "La autorización venció o no es válida.");
+            sendResult(player, begin.requestId(), false, "拍摄授权无效或已过期。");
             return;
         }
         TicketService.PhotoTicket ticket = consumed.get();
         if (!plugin.isPlayerOnline(ticket.playerId()) || plugin.isBanned(ticket.playerId())) {
-            sendResult(player, begin.requestId(), false, "Ya no tienes autorización para publicar.");
+            sendResult(player, begin.requestId(), false, "当前账号无发布权限。");
             return;
         }
         byte[] instaxPixels = begin.instaxPixels();
@@ -83,7 +85,7 @@ final class MinecraftUploadService implements AutoCloseable {
                 || (cameraCapture && settings.serverRendererGiveMap()
                 && (!MapPaletteCodec.valid(instaxPixels)
                 || muralBytes != MapPaletteCodec.MURAL_PIXEL_COUNT))) {
-            sendResult(player, begin.requestId(), false, "Los datos de la Instax no son válidos.");
+            sendResult(player, begin.requestId(), false, "相纸图像数据无效。");
             return;
         }
 
@@ -93,16 +95,16 @@ final class MinecraftUploadService implements AutoCloseable {
         if (begin.totalBytes() < 1 || begin.totalBytes() > settings.maxFileBytes()
                 || transferBytes > settings.maxFileBytes() + (long) MapPaletteCodec.MURAL_PIXEL_COUNT
                 || begin.chunkCount() < 1 || begin.chunkCount() != expectedChunks) {
-            sendResult(player, begin.requestId(), false, "El tamaño declarado de la fotografía no es válido.");
+            sendResult(player, begin.requestId(), false, "照片大小不符合要求。");
             return;
         }
         String caption = begin.caption() == null ? "" : begin.caption().strip();
         if (caption.codePointCount(0, caption.length()) > settings.maxCaptionCharacters()) {
-            sendResult(player, begin.requestId(), false, "El pie de foto es demasiado largo.");
+            sendResult(player, begin.requestId(), false, "照片说明过长。");
             return;
         }
         if (!activeSlots.tryAcquire()) {
-            sendResult(player, begin.requestId(), false, "El servidor está procesando demasiadas fotografías.");
+            sendResult(player, begin.requestId(), false, "服务器繁忙，请稍后重试。");
             return;
         }
         UploadRateLimiter.Result permission = rateLimiter.acquire(ticket.playerId(), ticket.bypassCooldown(),
@@ -114,24 +116,26 @@ final class MinecraftUploadService implements AutoCloseable {
         }
 
         UUID photoId = null;
+        FilmStock stock = FilmStock.INSTANT;
         if (cameraCapture) {
             var capture = ticket.capture();
             try {
                 var shot = plugin.cameras().reserveDirect(player, capture.cameraId(), capture.cameraRevision());
                 if (shot.isEmpty()) {
                     activeSlots.release();
-                    sendResult(player, begin.requestId(), false, "La cámara cambió antes de la transferencia.");
+                    sendResult(player, begin.requestId(), false, "传输前相机已更换。");
                     return;
                 }
                 photoId = shot.get().photoId();
+                stock = shot.get().stock();
             } catch (RuntimeException error) {
                 activeSlots.release();
                 plugin.getLogger().warning("No se pudo reservar la fotografía: " + error.getMessage());
-                sendResult(player, begin.requestId(), false, "No se pudo verificar la cámara.");
+                sendResult(player, begin.requestId(), false, "无法验证相机。");
                 return;
             }
         }
-        IncomingUpload upload = new IncomingUpload(begin.requestId(), ticket, photoId, caption,
+        IncomingUpload upload = new IncomingUpload(begin.requestId(), ticket, photoId, stock, caption,
                 begin.includeCoordinates() && settings.allowCoordinates(), begin.totalBytes(), begin.chunkCount(),
                 instaxPixels, muralBytes);
         incoming.put(player.getUniqueId(), upload);
@@ -148,11 +152,11 @@ final class MinecraftUploadService implements AutoCloseable {
         try {
             chunk = Protocol.decodeUploadChunk(payload);
         } catch (Protocol.ProtocolException exception) {
-            abort(player, upload, "Se recibió un fragmento de imagen inválido.");
+            abort(player, upload, "收到无效的图像数据。");
             return;
         }
         if (chunk.requestId() != upload.requestId || !upload.append(chunk.index(), chunk.data())) {
-            abort(player, upload, "Los fragmentos de la fotografía llegaron fuera de orden.");
+            abort(player, upload, "照片传输顺序异常，请重试。");
             return;
         }
         if (upload.complete()) {
@@ -190,7 +194,7 @@ final class MinecraftUploadService implements AutoCloseable {
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         activeSlots.release();
                         if (!closed) sendResult(upload.ticket.playerId(), upload.requestId, false,
-                                "No se pudo procesar la fotografía.");
+                                "照片处理失败。");
                     });
                 }
                 return;
@@ -211,9 +215,9 @@ final class MinecraftUploadService implements AutoCloseable {
                     var world = Bukkit.getWorld(at.world());
                     delivered = world != null && cameras.deliverPrint(Bukkit.getPlayer(ticket.playerId()),
                             new org.bukkit.Location(world, at.x() + 0.5, at.y() + 0.5, at.z() + 0.5),
-                            upload.photoId, upload.instaxPixels, ticket.playerName(), upload.caption);
+                            upload.photoId, upload.instaxPixels, ticket.playerName(), upload.caption, upload.stock);
                 }
-                DeliveryResult status = DeliveryResult.of(print, delivered, ticket.publishToDiscord(), result);
+                DeliveryResult status = DeliveryResult.of(print, delivered, ticket.publishToDiscord(), result, upload.stock);
                 sendResult(ticket.playerId(), upload.requestId, status.success(), status.message());
             } finally {
                 activeSlots.release();
@@ -224,7 +228,7 @@ final class MinecraftUploadService implements AutoCloseable {
     private void timeout(UUID playerId, IncomingUpload expected) {
         if (incoming.remove(playerId, expected)) {
             activeSlots.release();
-            sendResult(playerId, expected.requestId, false, "La transferencia de la fotografía expiró.");
+            sendResult(playerId, expected.requestId, false, "照片传输超时。");
         }
     }
 
@@ -280,6 +284,7 @@ final class MinecraftUploadService implements AutoCloseable {
         private final long requestId;
         private final TicketService.PhotoTicket ticket;
         private final UUID photoId;
+        private final FilmStock stock;
         private final String caption;
         private final boolean includeCoordinates;
         private final byte[] bytes;
@@ -290,12 +295,13 @@ final class MinecraftUploadService implements AutoCloseable {
         private int nextChunk;
         private int receivedBytes;
 
-        private IncomingUpload(long requestId, TicketService.PhotoTicket ticket, UUID photoId, String caption,
+        private IncomingUpload(long requestId, TicketService.PhotoTicket ticket, UUID photoId, FilmStock stock, String caption,
                                boolean includeCoordinates, int imageBytes, int chunkCount, byte[] instaxPixels,
                                int muralBytes) {
             this.requestId = requestId;
             this.ticket = ticket;
             this.photoId = photoId;
+            this.stock = stock;
             this.caption = caption;
             this.includeCoordinates = includeCoordinates;
             this.bytes = new byte[imageBytes + muralBytes];

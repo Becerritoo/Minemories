@@ -53,15 +53,6 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
             command.setExecutor(handler);
             command.setTabCompleter(handler);
         }
-        PluginCommand photo = getCommand("gcphoto");
-        if (photo != null) photo.setExecutor((sender, cmd, label, args) -> {
-            if (!(sender instanceof Player player)) sender.sendMessage("请在游戏内使用。");
-            else if (cameras == null) player.sendMessage("§e摄影服务尚未就绪。");
-            else if (args.length > 0 && args[0].equalsIgnoreCase("note")) {
-                cameras.dedicate(player, String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)));
-            } else cameras.openPanel(player);
-            return true;
-        });
         reloadAll();
         // 若 CE 在本插件之前已完成加载，不必等管理员再次重载资源包。
         Bukkit.getScheduler().runTask(this, () -> {
@@ -229,48 +220,48 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
     private Protocol.TicketResponse issueTicket(Player player, Protocol.TicketRequest request) {
         long requestId = request.requestId();
         if (uploadService == null) {
-            return Protocol.TicketResponse.denied(requestId, "Minemories todavía no está configurado en este servidor.");
+            return Protocol.TicketResponse.denied(requestId, "服务器尚未完成摄影服务配置。");
         }
         if (!player.hasPermission("minemories.use")) {
-            return Protocol.TicketResponse.denied(requestId, "No tienes permiso para publicar fotografías.");
+            return Protocol.TicketResponse.denied(requestId, "你没有发布照片的权限。");
         }
         if (bans.contains(player.getUniqueId())) {
-            return Protocol.TicketResponse.denied(requestId, "No tienes permitido publicar fotografías.");
+            return Protocol.TicketResponse.denied(requestId, "当前账号已被限制使用摄影服务。");
         }
         if (settings.requireAuthMe() && !authMe.isAuthenticated(player)) {
-            return Protocol.TicketResponse.denied(requestId, "Inicia sesión en el servidor antes de publicar.");
+            return Protocol.TicketResponse.denied(requestId, "请先登录再发布。");
         }
         String discordId = discordSrv.discordId(player.getUniqueId());
         if (request.publishToDiscord() && settings.requireDiscordLink() && discordId == null) {
             String reason = discordSrv.available()
-                    ? "Debes vincular tu cuenta mediante DiscordSRV antes de publicar."
-                    : "La vinculación con Discord no está disponible en este momento.";
+                    ? "请先通过 DiscordSRV 绑定账号再发布。"
+                    : "Discord 绑定服务暂不可用。";
             return Protocol.TicketResponse.denied(requestId, reason);
         }
         if (request.publishToDiscord() && discordDelivery == null) {
-            return Protocol.TicketResponse.denied(requestId, "No hay un destino de Discord disponible.");
+            return Protocol.TicketResponse.denied(requestId, "暂无可用的 Discord 发布目标。");
         }
         CameraService.CaptureSession capture = null;
         if (request.cameraCapture()) {
             if (cameras == null) {
-                return Protocol.TicketResponse.denied(requestId, "El sistema de cámaras no está disponible.");
+                return Protocol.TicketResponse.denied(requestId, "相机服务暂不可用。");
             }
             var authorized = cameras.authorize(player, request.captureToken());
             if (authorized.isEmpty()) {
                 return Protocol.TicketResponse.denied(requestId,
-                        "La activación de la cámara venció o el objeto ya no es válido.");
+                        "拍摄会话已过期或相机已失效。");
             }
             capture = authorized.get();
         } else if (settings.requireCameraForServer()) {
             return Protocol.TicketResponse.denied(requestId,
-                    "Usa una cámara Minemories con un rollo cargado para fotografiar.");
+                    "请使用已装卷的 Minemories 相机拍摄。");
         }
         TicketService.IssuedTicket issued = tickets.issue(player, settings.ticketLifetimeSeconds(), discordId,
                 request.publishToDiscord(), capture);
         return new Protocol.TicketResponse(
                 requestId,
                 true,
-                "Autorizado",
+                "已授权",
                 issued.token(),
                 issued.ticket().expiresAtEpochMillis(),
                 settings.maxFileBytes(),
@@ -336,19 +327,19 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
     }
 
     String discordDeliveryDescription() {
-        return discordDelivery == null ? "no disponible" : discordDelivery.description();
+        return discordDelivery == null ? "不可用" : discordDelivery.description();
     }
 
     CameraService cameras() {
         return cameras;
     }
 
-    void requestServerCapture(Player player, CameraStore.CameraRecord camera, PhotoProfile profile, org.bukkit.Location anchor) {
+    void requestServerCapture(Player player, CameraStore.CameraRecord camera, PhotoProfile profile, org.bukkit.Location anchor, UUID stand) {
         if (serverCapture == null) {
-            player.sendMessage("§eEl renderizador fotográfico del servidor no está disponible.");
+            player.sendMessage("§e服务端代拍暂不可用。");
             return;
         }
-        serverCapture.request(player, camera, profile, anchor);
+        serverCapture.request(player, camera, profile, anchor, stand);
     }
 
     boolean isAuthenticated(Player player) {

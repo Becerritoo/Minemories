@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.FilmStock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -155,6 +156,47 @@ class CameraStoreTest {
             assertEquals(List.of(4, 5), store.pendingTiles(owner).stream().map(CameraStore.PendingTile::mapId).toList());
             store.acknowledgeTiles(owner, List.of(4, 5));
             assertTrue(store.pendingTiles(owner).isEmpty());
+        }
+    }
+
+    @Test void stockFollowsRollAndSwitchesWhenConsumed() {
+        try (var store = new CameraStore(temporary.toFile())) {
+            var camera = store.createCamera(64);
+            var instant = store.createRoll(1);
+            var mono = store.createRoll(18, FilmStock.MONO);
+            var first = store.attach(camera.id(), 1, instant.id(), 1, 3);
+            var second = store.attach(camera.id(), first.camera().revision(), mono.id(), 1, 3);
+            assertEquals(FilmStock.INSTANT, store.nextStock(camera.id()));
+            var shot = store.reserveShot(camera.id(), second.camera().revision(), true);
+            assertTrue(shot.rollConsumed());
+            assertEquals(FilmStock.MONO, store.nextStock(camera.id()));
+            var next = store.reserveShot(camera.id(), shot.camera().revision(), true);
+            assertEquals(FilmStock.MONO, next.roll().stock());
+            var roll = store.detach(camera.id(), next.camera().revision()).roll();
+            assertEquals(FilmStock.MONO, roll.stock());
+            assertEquals(17, roll.capacity() - roll.exposures());
+        }
+    }
+
+    @Test void developsOnceAndKeepsTheOriginalAlbumItemAcrossRestart() {
+        UUID id = UUID.randomUUID(), album = UUID.randomUUID();
+        var page = new CameraStore.Page(18, 42, new byte[]{5, 9});
+        try (var store = new CameraStore(temporary.toFile())) {
+            store.saveNegative(new CameraStore.Negative(id, new byte[16384], "A", "B", FilmStock.DAYLIGHT));
+            assertEquals("B", store.negative(id).orElseThrow().caption());
+            assertTrue(store.develop(id, 42));
+            assertFalse(store.develop(id, 43));
+            assertTrue(store.negative(id).isEmpty());
+            assertEquals(id, store.print(42).orElseThrow().photoId());
+            assertTrue(store.insertPage(album, page));
+            assertFalse(store.consumeOriginal(42).consumed());
+            assertFalse(store.insertPage(UUID.randomUUID(), page));
+        }
+        try (var store = new CameraStore(temporary.toFile())) {
+            assertEquals(18, store.pages(album).getFirst().slot());
+            assertTrue(store.removePage(album, page));
+            assertFalse(store.removePage(album, page));
+            assertTrue(store.pages(album).isEmpty());
         }
     }
 }

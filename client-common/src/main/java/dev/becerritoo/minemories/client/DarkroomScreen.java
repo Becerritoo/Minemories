@@ -27,7 +27,7 @@ final class DarkroomScreen extends Screen {
     private BufferedImage proof;
     private int left, top, w, h, controls;
     private boolean original, registered, busy, loading;
-    private String message = "Cargando…";
+    private String message = "正在加载…";
     private Button compare, grain, vignette, apply;
 
     DarkroomScreen(PhotoData negative, PhotoProfile profile, PhotoData previous, String caption) {
@@ -52,13 +52,13 @@ final class DarkroomScreen extends Screen {
         vignette = button("", controls, y + 73, 124, () -> change(profile.ev(), profile.warmth(),
                 profile.grain(), !profile.vignette()));
         compare = button("", controls, y + 96, 124, () -> { original = !original; update(); });
-        button("Restablecer", controls, y + 119, 124, () -> {
+        button("重置参数", controls, y + 119, 124, () -> {
             profile = PhotoProfile.fromToken(negative.cameraCaptureToken());
             original = false;
             update();
         });
-        button(previous == null ? "Cancelar" : "Volver", left + 10, top + h - 28, 76, this::onClose);
-        apply = button("Revelar", controls, top + h - 28, 124, this::develop);
+        button(previous == null ? "取消" : "返回", left + 10, top + h - 28, 76, this::onClose);
+        apply = button("确认调整", controls, top + h - 28, 124, this::develop);
         update();
         if (proof == null && !loading) {
             loading = true;
@@ -67,7 +67,7 @@ final class DarkroomScreen extends Screen {
                         if (minecraft.gui.screen() != this) return;
                         loading = false;
                         proof = image;
-                        if (error != null) message = "Error de vista previa";
+                        if (error != null) message = "无法生成预览";
                         update();
                     }));
         }
@@ -85,15 +85,15 @@ final class DarkroomScreen extends Screen {
     }
 
     private void change(int ev, int warmth, int amount, boolean corners) {
-        profile = new PhotoProfile(initial.lens(), Math.clamp(ev, -4, 4), Math.clamp(warmth, -2, 2), amount, corners, initial.optics());
+        profile = new PhotoProfile(initial.lens(), Math.clamp(ev, -4, 4), Math.clamp(warmth, -2, 2), amount, corners, initial.optics(), initial.stock());
         original = false;
         update();
     }
 
     private void update() {
-        compare.setMessage(Component.literal(original ? "B  /  Ver ajuste" : "A  /  Ver original"));
-        grain.setMessage(Component.literal("Grano : " + profile.grain()));
-        vignette.setMessage(Component.literal("Viñeta : " + (profile.vignette() ? "Sí" : "No")));
+        compare.setMessage(Component.literal(original ? "B  /  调整效果" : "A  /  查看原片"));
+        grain.setMessage(Component.literal("颗粒：" + profile.grain()));
+        vignette.setMessage(Component.literal("暗角：" + (profile.vignette() ? "开" : "关")));
         apply.active = !busy && !original;
         if (proof == null) return;
         int pw = proof.getWidth(), ph = proof.getHeight();
@@ -139,7 +139,7 @@ final class DarkroomScreen extends Screen {
 
     private void failure() {
         apply.active = true;
-        apply.setMessage(Component.literal("Error · reintentar"));
+        apply.setMessage(Component.literal("处理失败，点击重试"));
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
@@ -152,7 +152,7 @@ final class DarkroomScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         int center = controls + 62;
         g.text(font, title, left + 10, top + 11, GOLD);
-        g.centeredText(font, Component.literal(original ? "A   /   Original" : "B   /   " + profile.lens().title),
+        g.centeredText(font, Component.literal(original ? "A   /   原片" : "B  /  " + profile.stock().title + " · " + profile.lens().title),
                 center, top + 11, 0xffa5dddc);
         g.centeredText(font, Component.literal(profile.exposure()), center, top + 42, GOLD);
         g.centeredText(font, Component.literal("WB  " + (profile.warmth() > 0 ? "+" : "") + profile.warmth()),
@@ -176,7 +176,7 @@ final class DarkroomScreen extends Screen {
                         i == 0 || i == 63 ? 0xffef785d : 0xff82b6bb);
             }
         } else g.centeredText(font, Component.literal(message), mid, top + h / 2, 0xffeeeeee);
-        g.text(font, Component.literal(busy ? "Revelando…" : profile.optics().crop(negative.width()) + " × " + profile.optics().crop(negative.height())),
+        g.text(font, Component.literal(busy ? "正在处理…" : profile.optics().crop(negative.width()) + " × " + profile.optics().crop(negative.height())),
                 left + 92, top + h - 22, GOLD);
         super.extractRenderState(g, mx, my, delta);
     }

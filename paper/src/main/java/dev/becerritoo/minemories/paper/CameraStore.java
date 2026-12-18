@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.FilmStock;
 import java.io.File;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -99,6 +100,12 @@ final class CameraStore implements AutoCloseable {
                       title TEXT NOT NULL
                     )
                     """);
+            ensureColumn(connection, "rolls", "stock", "TEXT NOT NULL DEFAULT 'INSTANT'");
+            statement.execute("CREATE TABLE IF NOT EXISTS negatives (id TEXT PRIMARY KEY, pixels BLOB NOT NULL, "
+                    + "author TEXT NOT NULL, caption TEXT NOT NULL, stock TEXT NOT NULL)");
+            statement.execute("CREATE TABLE IF NOT EXISTS album_pages (album TEXT NOT NULL, "
+                    + "slot INTEGER NOT NULL CHECK(slot BETWEEN 0 AND 26), map_id INTEGER NOT NULL UNIQUE, "
+                    + "item BLOB NOT NULL, PRIMARY KEY(album,slot))");
             // 引入 Instax 后，胶卷用完最后一次曝光就会消耗。
             // 保留旧照片记录，以免影响已经打印的地图。
             statement.executeUpdate("DELETE FROM rolls WHERE camera_id IS NOT NULL AND exposures>=capacity");
@@ -126,18 +133,23 @@ final class CameraStore implements AutoCloseable {
     }
 
     synchronized RollRecord createRoll(int capacity) {
+        return createRoll(capacity, FilmStock.INSTANT);
+    }
+
+    synchronized RollRecord createRoll(int capacity, FilmStock stock) {
         UUID id = UUID.randomUUID();
         long now = System.currentTimeMillis();
         try (Connection connection = connect(); PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO rolls(id,revision,state,exposures,capacity,camera_id,position,created_at,updated_at) "
-                        + "VALUES(?,1,?,0,?,NULL,NULL,?,?)")) {
+                "INSERT INTO rolls(id,revision,state,exposures,capacity,camera_id,position,created_at,updated_at,stock) "
+                        + "VALUES(?,1,?,0,?,NULL,NULL,?,?,?)")) {
             statement.setString(1, id.toString());
             statement.setString(2, ACTIVE);
             statement.setInt(3, capacity);
             statement.setLong(4, now);
             statement.setLong(5, now);
+            statement.setString(6, stock.name());
             statement.executeUpdate();
-            return new RollRecord(id, 1L, ACTIVE, 0, capacity, null, null);
+            return new RollRecord(id, 1L, ACTIVE, 0, capacity, null, null, stock);
         } catch (SQLException exception) {
             throw failure("No se pudo crear el rollo", exception);
         }
@@ -167,16 +179,16 @@ final class CameraStore implements AutoCloseable {
                 CameraRecord camera = readCamera(connection, cameraId);
                 RollRecord roll = readRoll(connection, rollId);
                 if (camera == null || roll == null) {
-                    return rollback(connection, Attachment.failure("El objeto ya no existe."));
+                    return rollback(connection, Attachment.failure("物品已失效。"));
                 }
                 if (camera.revision() != cameraRevision || roll.revision() != rollRevision) {
-                    return rollback(connection, Attachment.failure("Se detectó una copia desactualizada."));
+                    return rollback(connection, Attachment.failure("物品版本已过期。"));
                 }
                 if (!ACTIVE.equals(roll.state()) || roll.cameraId() != null) {
-                    return rollback(connection, Attachment.failure("Ese rollo ya está cargado en otra cámara."));
+                    return rollback(connection, Attachment.failure("该胶卷已装入其他相机。"));
                 }
                 if (roll.exposures() >= roll.capacity()) {
-                    return rollback(connection, Attachment.failure("Ese rollo ya está agotado."));
+                    return rollback(connection, Attachment.failure("该胶卷已用尽。"));
                 }
                 int count;
                 int position;
@@ -190,7 +202,7 @@ final class CameraStore implements AutoCloseable {
                     }
                 }
                 if (count >= maximumRolls) {
-                    return rollback(connection, Attachment.failure("La cámara ya tiene " + maximumRolls + " rollos."));
+                    return rollback(connection, Attachment.failure("相机最多可装入 " + maximumRolls + " 卷胶卷。"));
                 }
                 long now = System.currentTimeMillis();
                 update(connection, "UPDATE cameras SET revision=revision+1,updated_at=? WHERE id=? AND revision=?",
@@ -222,10 +234,10 @@ final class CameraStore implements AutoCloseable {
             try {
                 CameraRecord camera = readCamera(connection, cameraId);
                 if (camera == null) {
-                    return rollback(connection, Attachment.failure("La cámara ya no existe."));
+                    return rollback(connection, Attachment.failure("相机已失效。"));
                 }
                 if (camera.revision() != cameraRevision) {
-                    return rollback(connection, Attachment.failure("Se detectó una copia desactualizada."));
+                    return rollback(connection, Attachment.failure("物品版本已过期。"));
                 }
                 RollRecord selected = null;
                 try (PreparedStatement statement = connection.prepareStatement(
@@ -241,7 +253,7 @@ final class CameraStore implements AutoCloseable {
                 }
                 if (selected == null) {
                     return rollback(connection, Attachment.failure(
-                            "La cámara no contiene rollos con exposiciones disponibles."));
+                            "相机内没有可取出的胶卷。"));
                 }
                 long now = System.currentTimeMillis();
                 update(connection, "UPDATE cameras SET revision=revision+1,updated_at=? WHERE id=? AND revision=?",
@@ -273,19 +285,19 @@ final class CameraStore implements AutoCloseable {
             try {
                 CameraRecord camera = readCamera(connection, cameraId);
                 if (camera == null) {
-                    return rollback(connection, ShotResult.failure(ShotStatus.UNKNOWN, "La cámara ya no existe."));
+                    return rollback(connection, ShotResult.failure(ShotStatus.UNKNOWN, "相机已失效。"));
                 }
                 if (camera.revision() != expectedRevision) {
                     return rollback(connection, ShotResult.failure(ShotStatus.DUPLICATE,
-                            "Esta copia de la cámara está desactualizada."));
+                            "相机版本已变更。"));
                 }
                 if (camera.damage() >= camera.maxDamage() || WORN.equals(camera.state())) {
-                    return rollback(connection, ShotResult.failure(ShotStatus.WORN, "La cámara está rota."));
+                    return rollback(connection, ShotResult.failure(ShotStatus.WORN, "相机已损坏。"));
                 }
                 RollRecord roll = firstAvailableRoll(connection, cameraId);
                 if (roll == null) {
                     return rollback(connection, ShotResult.failure(ShotStatus.NO_FILM,
-                            "La cámara no tiene un rollo con exposiciones disponibles."));
+                            "没有可用的胶卷，请先装卷。"));
                 }
                 int damage = Math.min(camera.maxDamage(), camera.damage() + (consumeDurability ? 1 : 0));
                 String state = damage >= camera.maxDamage() ? WORN : ACTIVE;
@@ -322,7 +334,7 @@ final class CameraStore implements AutoCloseable {
                 CameraRecord updatedCamera = readCamera(connection, cameraId);
                 connection.commit();
                 RollRecord updatedRoll = new RollRecord(roll.id(), roll.revision() + 1, roll.state(),
-                        usedExposures, roll.capacity(), roll.cameraId(), roll.position());
+                        usedExposures, roll.capacity(), roll.cameraId(), roll.position(), roll.stock());
                 return ShotResult.success(photoId, updatedCamera, updatedRoll, rollConsumed);
             } catch (SQLException | RuntimeException exception) {
                 rollbackQuietly(connection);
@@ -356,6 +368,113 @@ final class CameraStore implements AutoCloseable {
                     camera.shutterCount(), camera.maxDamage()));
         } catch (SQLException exception) {
             throw failure("No se pudo reparar la cámara", exception);
+        }
+    }
+
+    synchronized FilmStock nextStock(UUID camera) {
+        try (Connection db = connect()) {
+            RollRecord next = firstAvailableRoll(db, camera);
+            return next == null ? FilmStock.INSTANT : next.stock();
+        } catch (SQLException ex) {
+            throw failure("无法读取待曝光胶卷", ex);
+        }
+    }
+
+    record Negative(UUID id, byte[] pixels, String author, String caption, FilmStock stock) {}
+
+    synchronized void saveNegative(Negative film) {
+        if (film.pixels().length != 128 * 128) throw new IllegalArgumentException("底片尺寸错误");
+        try (Connection db = connect(); PreparedStatement sql = db.prepareStatement(
+                "INSERT INTO negatives(id,pixels,author,caption,stock) VALUES(?,?,?,?,?)")) {
+            sql.setString(1, film.id().toString());
+            sql.setBytes(2, film.pixels());
+            sql.setString(3, film.author());
+            sql.setString(4, film.caption());
+            sql.setString(5, film.stock().name());
+            sql.executeUpdate();
+        } catch (SQLException ex) {
+            throw failure("无法保存底片", ex);
+        }
+    }
+
+    synchronized Optional<Negative> negative(UUID id) {
+        try (Connection db = connect(); PreparedStatement sql = db.prepareStatement("SELECT * FROM negatives WHERE id=?")) {
+            sql.setString(1, id.toString());
+            try (ResultSet row = sql.executeQuery()) {
+                if (!row.next()) return Optional.empty();
+                return Optional.of(new Negative(id, row.getBytes("pixels"), row.getString("author"),
+                        row.getString("caption"), FilmStock.valueOf(row.getString("stock"))));
+            }
+        } catch (SQLException ex) {
+            throw failure("无法读取底片", ex);
+        }
+    }
+
+    // 底片与成片只能有一种处于有效状态。即使胶卷已耗尽也可以单独冲洗。
+    synchronized boolean develop(UUID id, int mapId) {
+        try (Connection db = connect(); PreparedStatement insert = db.prepareStatement(
+                "INSERT INTO prints(map_id,photo_id,pixels,grid_size,tile_x,tile_y,created_at) "
+                        + "SELECT ?,id,pixels,1,0,0,? FROM negatives WHERE id=?");
+             PreparedStatement delete = db.prepareStatement("DELETE FROM negatives WHERE id=?")) {
+            db.setAutoCommit(false);
+            try {
+                insert.setInt(1, mapId);
+                insert.setLong(2, System.currentTimeMillis());
+                insert.setString(3, id.toString());
+                if (insert.executeUpdate() == 0) return rollback(db, false);
+                delete.setString(1, id.toString());
+                requireOne(delete.executeUpdate());
+                db.commit();
+                return true;
+            } catch (SQLException ex) {
+                rollbackQuietly(db);
+                throw ex;
+            }
+        } catch (SQLException ex) {
+            throw failure("底片冲洗失败", ex);
+        }
+    }
+
+    record Page(int slot, int mapId, byte[] item) {}
+
+    synchronized List<Page> pages(UUID album) {
+        try (Connection db = connect(); PreparedStatement sql = db.prepareStatement(
+                "SELECT slot,map_id,item FROM album_pages WHERE album=? ORDER BY slot")) {
+            sql.setString(1, album.toString());
+            List<Page> pages = new ArrayList<>();
+            try (ResultSet row = sql.executeQuery()) {
+                while (row.next()) pages.add(new Page(row.getInt(1), row.getInt(2), row.getBytes(3)));
+            }
+            return pages;
+        } catch (SQLException ex) {
+            throw failure("无法读取相册", ex);
+        }
+    }
+
+    synchronized boolean insertPage(UUID album, Page page) {
+        try (Connection db = connect(); PreparedStatement sql = db.prepareStatement(
+                "INSERT OR IGNORE INTO album_pages(album,slot,map_id,item) "
+                        + "SELECT ?,?,map_id,? FROM prints WHERE map_id=? AND grid_size=1")) {
+            sql.setString(1, album.toString());
+            sql.setInt(2, page.slot());
+            sql.setBytes(3, page.item());
+            sql.setInt(4, page.mapId());
+            return sql.executeUpdate() == 1;
+        } catch (SQLException ex) {
+            throw failure("无法收藏照片", ex);
+        }
+    }
+
+    synchronized boolean removePage(UUID album, Page page) {
+        try (Connection db = connect(); PreparedStatement sql = db.prepareStatement(
+                "DELETE FROM album_pages WHERE album=? AND slot=? AND map_id=? AND item=?")) {
+            sql.setString(1, album.toString());
+            sql.setInt(2, page.slot());
+            sql.setInt(3, page.mapId());
+            sql.setBytes(4, page.item());
+            return sql.executeUpdate() == 1;
+        } catch (SQLException ex) {
+            throw failure("无法取出照片", ex);
         }
     }
 
@@ -513,7 +632,8 @@ final class CameraStore implements AutoCloseable {
                     return rollback(connection, OriginalConsumption.missing());
                 }
                 try (PreparedStatement delete = connection.prepareStatement(
-                        "DELETE FROM prints WHERE map_id=? AND grid_size=1")) {
+                        "DELETE FROM prints WHERE map_id=? AND grid_size=1 "
+                                + "AND NOT EXISTS (SELECT 1 FROM album_pages WHERE map_id=prints.map_id)")) {
                     delete.setInt(1, mapId);
                     if (delete.executeUpdate() != 1) {
                         return rollback(connection, OriginalConsumption.missing());
@@ -801,7 +921,8 @@ final class CameraStore implements AutoCloseable {
         int position = result.getInt("position");
         return new RollRecord(UUID.fromString(result.getString("id")), result.getLong("revision"),
                 result.getString("state"), result.getInt("exposures"), result.getInt("capacity"),
-                camera == null ? null : UUID.fromString(camera), camera == null ? null : position);
+                camera == null ? null : UUID.fromString(camera), camera == null ? null : position,
+                FilmStock.valueOf(result.getString("stock")));
     }
 
     private Connection connect() throws SQLException {
@@ -869,7 +990,7 @@ final class CameraStore implements AutoCloseable {
 
     /** exposures 表示已使用次数，capacity 为总容量；装载时另记所属相机与顺序。 */
     record RollRecord(UUID id, long revision, String state, int exposures, int capacity,
-                      UUID cameraId, Integer position) {
+                      UUID cameraId, Integer position, FilmStock stock) {
     }
 
     record PhotoRecord(UUID id, UUID rollId, int slot, UUID playerId, String playerName,

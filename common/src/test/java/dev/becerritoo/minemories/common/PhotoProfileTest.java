@@ -26,6 +26,22 @@ class PhotoProfileTest {
         assertTrue(develop(retro, 0x606060) < develop(new PhotoProfile(PhotoProfile.Lens.FADE, 0, 0, 2, false), 0x606060));
     }
 
+    @Test void filmLocksSensitivityAndSurvivesTheCameraProtocol() throws Exception {
+        var colors = new java.util.HashSet<Integer>();
+        for (FilmStock stock : FilmStock.values()) {
+            var optics = stock.dial(85, Optics.Mode.AUTO, 1, 4, 6);
+            assertEquals(stock.iso, optics.iso());
+            assertEquals(0, optics.stops());
+            var look = new PhotoProfile(PhotoProfile.Lens.CLEAR, 0, 0, 0, false, optics, stock);
+            var trigger = new Protocol.CameraTrigger(look.captureToken("nonce"), 30, 5);
+            assertEquals(look, PhotoProfile.fromToken(Protocol.decodeCameraTrigger(Protocol.encodeCameraTrigger(trigger)).captureToken()));
+            int rgb = develop(look, 0x904b31);
+            if (stock == FilmStock.MONO) assertEquals((rgb & 255) * 0x010101, rgb);
+            colors.add(rgb);
+        }
+        assertEquals(4, colors.size());
+    }
+
     private int develop(PhotoProfile profile, int rgb) {
         var image = new BufferedImage(9, 9, BufferedImage.TYPE_INT_RGB);
         image.setRGB(1, 1, rgb);

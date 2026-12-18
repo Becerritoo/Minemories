@@ -168,6 +168,8 @@ public final class MapPaletteCodec {
         return true;
     }
 
+    public static int paletteSize() { return COLORS.length; }
+
     public static int rgb(byte index) {
         int value = Byte.toUnsignedInt(index);
         if (value >= COLORS.length) {

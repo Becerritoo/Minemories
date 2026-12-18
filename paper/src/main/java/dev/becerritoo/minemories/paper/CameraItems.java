@@ -1,6 +1,7 @@
 package dev.becerritoo.minemories.paper;
 
 import dev.becerritoo.minemories.common.PhotoProfile.Lens;
+import dev.becerritoo.minemories.common.FilmStock;
 import java.util.Map;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
@@ -9,7 +10,10 @@ import org.bukkit.inventory.ItemStack;
 
 /** 只在 CE 就绪后建立模板。签名、修订号等动态字段仍由 CameraService 维护。 */
 record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens, ItemStack> lenses,
-                   Map<Integer, ItemStack> primes, ItemStack tripod) {
+                   Map<Integer, ItemStack> primes, ItemStack tripod, Map<FilmStock, ItemStack> stocks,
+                   ItemStack negative, ItemStack album, ItemStack darkroom, ItemStack remote) {
+    ItemStack film(FilmStock stock) { return stocks.getOrDefault(stock, film); }
+
     static CameraItems load() {
         return new CameraItems(load("camera", Material.SPYGLASS), load("camera_broken", Material.SPYGLASS),
                 load("film_roll", Material.PAPER), Map.of(
@@ -18,7 +22,12 @@ record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens,
                         Lens.POLAR, load("lens_polar", Material.GLASS_PANE),
                         Lens.FADE, load("lens_fade", Material.GLASS_PANE)),
                 Map.of(50, load("prime_50", Material.FLINT), 85, load("prime_85", Material.FLINT),
-                        135, load("prime_135", Material.FLINT)), load("tripod", Material.FLINT));
+                        135, load("prime_135", Material.FLINT)), load("tripod", Material.FLINT),
+                Map.of(FilmStock.DAYLIGHT, load("film_daylight", Material.PAPER),
+                        FilmStock.PORTRAIT, load("film_portrait", Material.PAPER),
+                        FilmStock.MONO, load("film_mono", Material.PAPER)),
+                load("studio_negative", Material.FLINT), load("studio_album", Material.FLINT),
+                load("studio_darkroom", Material.FLINT), load("studio_remote", Material.FLINT));
     }
 
     boolean carries(org.bukkit.entity.Player player, ItemStack template) {
@@ -49,7 +58,7 @@ record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens,
     }
 
     static boolean matches(ItemStack item, ItemStack template) {
-        return item.getType() == template.getType()
+        return item != null && item.getType() == template.getType()
                 && CraftEngineItems.getCustomItemId(template).equals(CraftEngineItems.getCustomItemId(item));
     }
 

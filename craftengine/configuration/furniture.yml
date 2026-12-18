@@ -1,0 +1,63 @@
+furniture:
+  minemories:tripod:
+    settings:
+      item: minemories:tripod
+      hit_times: 3
+      sounds:
+        break: minecraft:block.metal.break
+        place: minecraft:block.metal.place
+        hit: minecraft:block.metal.hit
+    loot:
+      pools:
+        - rolls: 1
+          entries:
+            - type: furniture_item
+              item: minemories:tripod
+    variants:
+      ground:
+        elements:
+          - item: minemories:tripod
+            display_transform: none
+            billboard: fixed
+            position: 0,0,0
+            translation: 0,0.5,0
+        hitboxes:
+          - type: interaction
+            can_use_item_on: true
+            blocks_building: true
+            position: 0,0,0
+            width: 0.72
+            height: 1.5
+            interactive: true
+            invisible: true
+  minemories:studio_darkroom:
+    settings:
+      item: minemories:studio_darkroom
+      hit_times: 3
+      sounds:
+        break: minecraft:block.metal.break
+        place: minecraft:block.metal.place
+        hit: minecraft:block.metal.hit
+    loot:
+      pools:
+        - rolls: 1
+          entries:
+            - type: furniture_item
+              item: minemories:studio_darkroom
+    variants:
+      ground:
+        elements:
+          - item: minemories:studio_darkroom
+            display_transform: none
+            billboard: fixed
+            position: 0,0,0
+            translation: 0,0.5,0
+        hitboxes:
+          - type: interaction
+            can_use_item_on: true
+            blocks_building: true
+            position: 0,0,0
+            width: 1
+            height: 1.45
+            interactive: true
+            invisible: true

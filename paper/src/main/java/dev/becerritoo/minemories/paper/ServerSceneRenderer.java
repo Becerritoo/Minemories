@@ -140,6 +140,18 @@ final class ServerSceneRenderer {
         return new Rendered(instax, MapPaletteCodec.quantizeDithered(rgb, MAP_SIZE, MAP_SIZE));
     }
 
+    /** 无独立母图的代拍从相纸中央按需放大，不为每张地图持久化三份插值副本。 */
+    static byte[] mural(byte[] pixels, int grid) {
+        int side = MAP_SIZE * grid;
+        byte[] square = new byte[side * side];
+        int left = IMAGE_X + (IMAGE_WIDTH - IMAGE_HEIGHT) / 2;
+        for (int y = 0; y < side; y++) {
+            int offset = (IMAGE_Y + y * IMAGE_HEIGHT / side) * MAP_SIZE + left;
+            for (int x = 0; x < side; x++) square[y * side + x] = pixels[offset + x * IMAGE_HEIGHT / side];
+        }
+        return square;
+    }
+
     static BufferedImage upscale(BufferedImage source, int factor) {
         int width = source.getWidth() * factor;
         int height = source.getHeight() * factor;

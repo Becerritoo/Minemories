@@ -27,12 +27,12 @@ final class UploadRateLimiter {
             globalUploads.removeFirst();
         }
         if (globalUploads.size() >= globalPerMinute) {
-            return new Result(false, "el servidor alcanzó su límite global de fotografías");
+            return new Result(false, "服务器已达到每分钟拍摄上限");
         }
         long last = lastByPlayer.getOrDefault(playerId, Long.MIN_VALUE / 2);
         long remaining = cooldownSeconds * 1000L - (now - last);
         if (!bypassCooldown && remaining > 0) {
-            return new Result(false, "espera " + ((remaining + 999) / 1000) + " s antes de enviar otra fotografía");
+            return new Result(false, "请等待 " + ((remaining + 999) / 1000) + " 秒后再次拍摄");
         }
         lastByPlayer.put(playerId, now);
         globalUploads.addLast(now);

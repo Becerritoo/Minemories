@@ -37,9 +37,9 @@ final class ServerCaptureService implements AutoCloseable {
         this.discord = discord;
     }
 
-    void request(Player player, CameraStore.CameraRecord camera, PhotoProfile profile, Location anchor) {
+    void request(Player player, CameraStore.CameraRecord camera, PhotoProfile profile, Location anchor, UUID stand) {
         if (closed || !settings.serverRendererEnabled()) {
-            player.sendMessage("§eEl renderizador fotográfico no está disponible.");
+            player.sendMessage("§e服务端代拍暂不可用。");
             return;
         }
         String denied = policy(player, anchor == null);
@@ -48,18 +48,18 @@ final class ServerCaptureService implements AutoCloseable {
             return;
         }
         if (scheduledPlayers.contains(player.getUniqueId())) {
-            player.sendMessage("§eTu cámara ya tiene una fotografía en revelado.");
+            player.sendMessage("§e上一张照片仍在处理，请稍后再试。");
             return;
         }
         int waiting = queue.size() + (active ? 1 : 0);
         if (waiting >= settings.serverRendererQueue()) {
-            player.sendMessage("§eEl cuarto oscuro está ocupado; intenta de nuevo en unos segundos.");
+            player.sendMessage("§e代拍队列已满，请稍后重试。");
             return;
         }
         scheduledPlayers.add(player.getUniqueId());
-        queue.addLast(new PendingCapture(player.getUniqueId(), camera.id(), camera.revision(), profile, anchor));
+        queue.addLast(new PendingCapture(player.getUniqueId(), camera.id(), camera.revision(), profile, anchor, stand));
         if (active) {
-            player.sendMessage("§eFotografía añadida a la cola de revelado (posición " + queue.size() + ").");
+            player.sendMessage("§e已加入代拍队列，当前位置：" + queue.size() + "。");
         }
         drain();
     }
@@ -85,7 +85,7 @@ final class ServerCaptureService implements AutoCloseable {
             drain();
             return;
         }
-        if (pending.anchor() != null && !cameras.validTripod(player, pending.anchor())) {
+        if (pending.anchor() != null && !cameras.validTripod(player, pending.anchor(), pending.stand())) {
             finishFailure(pending, "合影机位或器材已失效，未扣胶卷。");
             return;
         }
@@ -94,14 +94,14 @@ final class ServerCaptureService implements AutoCloseable {
                 settings.globalUploadsPerMinute());
         if (!permission.allowed()) {
             scheduledPlayers.remove(pending.playerId());
-            player.sendMessage("§eNo se tomó la fotografía: " + permission.reason() + ".");
+            player.sendMessage("§e拍摄失败：" + permission.reason() + "。");
             drain();
             return;
         }
         var reservation = cameras.reserveDirect(player, pending.cameraId(), pending.cameraRevision());
         if (reservation.isEmpty()) {
             scheduledPlayers.remove(pending.playerId());
-            player.sendMessage("§eNo se tomó la fotografía porque la cámara cambió mientras esperaba.");
+            player.sendMessage("§e排队期间相机已更换，拍摄已取消。");
             drain();
             return;
         }
@@ -120,7 +120,7 @@ final class ServerCaptureService implements AutoCloseable {
         try {
             scene = ServerSceneRenderer.capture(player, settings, pending.anchor());
         } catch (RuntimeException exception) {
-            finishFailure(pending, "No se pudo preparar la escena: " + exception.getMessage());
+            finishFailure(pending, "无法读取拍摄场景，请稍后重试。");
             return;
         }
         try {
@@ -131,7 +131,7 @@ final class ServerCaptureService implements AutoCloseable {
             plugin.getLogger().warning("No se pudo mostrar el efecto de cámara: "
                     + safeMessage(visualFailure));
         }
-        player.sendMessage("§e正在冲洗照片…");
+        player.sendMessage("§e正在处理照片…");
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             RenderResult result;
@@ -173,7 +173,7 @@ final class ServerCaptureService implements AutoCloseable {
             Player player = Bukkit.getPlayer(pending.playerId());
             if (!result.rendered()) {
                 if (player != null) {
-                    player.sendMessage("§cNo se pudo revelar la fotografía: " + result.delivery().reason());
+                    player.sendMessage("§c照片处理失败，请联系管理员。");
                 }
                 plugin.getLogger().warning("Falló el render fotográfico de " + playerName + ": "
                         + result.delivery().reason());
@@ -182,8 +182,8 @@ final class ServerCaptureService implements AutoCloseable {
             boolean print = settings.serverRendererGiveMap();
             World world = Bukkit.getWorld(worldId);
             boolean printed = print && world != null && cameras.deliverPrint(player, location, shot.photoId(),
-                    result.mapPixels(), playerName, pending.anchor() == null ? "" : "金胡萝卜 · 好友合影");
-            DeliveryResult status = DeliveryResult.of(print, printed, result.published(), result.delivery());
+                    result.mapPixels(), playerName, pending.anchor() == null ? "" : "金胡萝卜 · 好友合影", shot.stock());
+            DeliveryResult status = DeliveryResult.of(print, printed, result.published(), result.delivery(), shot.stock());
             if (player != null) player.sendMessage((status.success() ? "§a" : "§e") + status.message());
             plugin.getLogger().info("Render fotográfico de " + playerName + ": "
                     + result.elapsedMillis() + " ms, " + humanBytes(result.imageBytes())
@@ -207,17 +207,17 @@ final class ServerCaptureService implements AutoCloseable {
 
     private String policy(Player player, boolean allowPublish) {
         if (!player.hasPermission("minemories.use")) {
-            return "No tienes permiso para tomar fotografías.";
+            return "你没有拍摄权限。";
         }
         if (plugin.isBanned(player.getUniqueId())) {
-            return "No tienes permitido publicar fotografías.";
+            return "当前账号已被限制使用摄影服务。";
         }
         if (settings.requireAuthMe() && !plugin.isAuthenticated(player)) {
-            return "Inicia sesión antes de tomar fotografías.";
+            return "请先登录再拍摄。";
         }
         if (allowPublish && settings.serverRendererPublish() && discord != null
                 && settings.requireDiscordLink() && plugin.discordId(player) == null) {
-            return "Debes vincular tu cuenta mediante DiscordSRV antes de publicar.";
+            return "请先通过 DiscordSRV 绑定账号再发布。";
         }
         return null;
     }
@@ -251,7 +251,7 @@ final class ServerCaptureService implements AutoCloseable {
         scheduledPlayers.clear();
     }
 
-    private record PendingCapture(UUID playerId, UUID cameraId, long cameraRevision, PhotoProfile profile, Location anchor) {
+    private record PendingCapture(UUID playerId, UUID cameraId, long cameraRevision, PhotoProfile profile, Location anchor, UUID stand) {
     }
 
     private record RenderResult(boolean rendered, byte[] mapPixels, int imageBytes, long elapsedMillis,

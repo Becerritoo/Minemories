@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class CameraServiceTest {
     @Test
     void usesASafeCaptionAsThePrintedTitle() {
-        assertEquals("Fotografía Minemories", CameraService.itemTitle("  "));
+        assertEquals("Minemories 照片", CameraService.itemTitle("  "));
         assertEquals("Atardecer dorado", CameraService.itemTitle("§cAtardecer\ndorado"));
 
         String longCaption = "a".repeat(80);

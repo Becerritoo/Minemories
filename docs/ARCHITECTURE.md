@@ -35,7 +35,7 @@ flowchart TB
 |`forge/`|ForgeGradle `[7.0.17,8)`、Forge 66.1.5、eventbus-validator 7.0.6。`mods.toml` 声明环境，JAR 清单指定 Mixin 配置。|
 |`neoforge/`|ModDevGradle 2.0.148、NeoForge 26.3.0.101，`neoforge.mods.toml` 声明依赖和 Mixin。|
 |`paper/`|Paper API `26.3.build.240-stable` 为编译期依赖。运行时使用 Bukkit/Paper、JDBC、JDK HTTP 和图像库。可选集成通过反射接入。`sqlite-jdbc:3.49.1.0` 仅在测试运行时声明。|
-|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷、四款滤镜、三支定焦镜头及便携三脚架的物品定义、模型和贴图。与 Fabric 内置资源同名。|
+|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷、四款滤镜、三支定焦镜头、三脚架、暗房、无线快门、底片和相册的物品定义、模型和贴图。与 Fabric 内置资源同名。|
 |`tools/`|`TextureResizer.java` 是独立的 32×32 最近邻纹理转换工具，不是构建步骤。|
 |`gradle/`、`gradlew`、`gradle.properties`|Gradle 9.6.0 Wrapper、版本和缓存参数。构建脚本为 Groovy DSL，运行代码为 Java。|
 |`.github/workflows/`|`ci.yml` 检查 main 与 PR；`release.yml` 校验标签、构建、生成 SHA-256 和 GitHub Release；Modrinth、Hangar 发布工作流限定上游库，后者使用 Hangar 插件 0.1.4。|
@@ -81,7 +81,7 @@ flowchart LR
 
 1. `plugin.yml` 指向 `MinemoriesPlugin.onEnable`。首次保存默认配置，加载 `BanStore`，注册收发通道、玩家事件及 `/minemories` 执行器与补全器，并登记已有在线玩家。
 2. `reloadServices` 通过 `Settings.load` 生成设置快照，处理文件大小单位和上下限，构造 DiscordSRV、AuthMe 桥接对象并检查配置。选择 DiscordSRV 机器人、未安装时的 webhook，或不发布。配置校验失败时不建立上传服务。
-3. 在 `CraftEngineReloadEvent` 中取得三个物品模板；配置有效且 `camera.enabled` 时，`CameraService` 先读取 `ItemSecurity`，再打开 `CameraStore` 初始化表和兼容列，建立命名空间键、注册配方、恢复地图，为在线玩家发现配方并迁移旧物品。注册监听器后按设置创建代拍服务。
+3. 在 `CraftEngineReloadEvent` 中取得所有器材模板；配置有效且 `camera.enabled` 时，`CameraService` 先读取 `ItemSecurity`，再打开 `CameraStore` 初始化表和兼容列，建立命名空间键、注册配方、恢复地图，为在线玩家发现配方并迁移旧物品。注册监听器后按设置创建代拍服务。
 4. 加载器入口分别为 Fabric `MinemoriesClient.onInitializeClient`、Forge `ForgeMinemories → ForgeClient.initialize`、NeoForge `NeoForgeMinemories`。都调用共享 `MinemoriesClient.initialize` 注入 `ClientPlatform` 并加载 `ClientConfig`。Fabric 用 `canSend`，Forge 用可选 `minemories:transport` 通道的远端状态，NeoForge 用 `NetworkRegistry.hasChannel`；业务载荷均为 `ControlPayload`。NeoForge 注册字符串 `1` 不是 `Protocol.VERSION`。
 5. 玩家退出：Paper 清在线标记、票据、接收中的传输、瞄准和编辑会话；代拍队列轮到该玩家时检查在线状态。客户端重置快门和上传队列。`reloadAll` 先检查候选配置并拒绝在忙时重载，空闲且配置有效时才停服务、清票据并重启；`onDisable` 还清在线集合并注销通道。关闭服务会清理队列、监听器和配方，但不能据此认定已派发的后台任务全部终止。
 
@@ -138,17 +138,19 @@ sequenceDiagram
 - **机背与成像**：`CameraPanel` 管理玩家会话拨盘；`CameraService` 在定时结束时复核相机，再从副手 CE ID 和拨盘取得 `PhotoProfile`。客户端与 `ServerSceneRenderer` 共用它执行线性曝光、冷暖调整、镜片色调、暗角和颗粒。代拍在相纸合成前处理，客户端在 Instax 裁切和 JPEG 压缩前处理。
 - **编码与发送**：`NetworkBridge` 只处理一张活动照片，按数量及原 PNG 总量 64 MiB 管理队列。授权后组合服务器与个人限制，以 `CompletableFuture` 异步准备。`ImageEncoder` 尝试调低 JPEG 质量及缩小尺寸；独立的 `InstaxEncoder` 生成带边框地图及无边框母图，可复用预览像素。每次发送循环至多四片，另有 100 ms 后备调度；等待授权 12 秒、传输结果 45 秒。个人目的地直接走 HTTPS，实体相机即使只向个人发布也可能需 Paper 打印。普通 F2 不携带相机令牌。
 - **Paper 收图**：`issueTicket` 检查状态、权限、封禁、登录及适用的发布条件。`MinecraftUploadService.begin` 消费票据并检查传输声明、标题、并发名额和共享限流器。主线程按序组装；后台 `ImageSanitizer` 先读尺寸再完整解码，转 RGB 后重编码。`DiscordDelivery` 负责投递，游戏内物品和玩家反馈在主线程处理。不能把传输成功等同于一定拿到地图。
-- **无模组代拍**：`ServerCaptureService` 同时只运行一个请求。主线程以玩家当时的位置取已加载区块快照与实体数据；后台 `ServerSceneRenderer` 以 124×112 画面、射线和深度近似场景，组合为地图。当前仍进行 PNG 中转和 JPEG 编码，即使不发布。没有客户端的 512×512 母图。Geyser 属于外部协议转换环境，未见专用入口，不能保证与 Java 模组等价。
+- **无模组代拍**：`ServerCaptureService` 同时只运行一个请求。主线程以玩家当时的位置取已加载区块快照与实体数据；后台 `ServerSceneRenderer` 以 124×112 画面、射线和深度近似场景，组合为地图。当前仍进行 PNG 中转和 JPEG 编码，即使不发布。没有独立母图时，仅在放大时从已有色板像素中央裁切 112×112 并等比放大。CE 家具事件打开 `Studio` 原版容器菜单，资源转换交给 CE 的 Geyser 扩展。
 
 ## 存储与恢复
 
 |位置 / 表|内容与生命周期|
 |---|---|
 |`plugins/Minemories/config.yml`、`bans.yml`、`security.yml`|服务器设置、UUID 封禁、签名密钥；密钥和数据库要同批备份。|
-|`cameras.db` → `cameras`、`rolls`|相机磨损、状态、快门次数、胶卷已用曝光和装载顺序；`reserveShot` 事务更新修订号，耗尽时删除该卷。|
+|`cameras.db` → `cameras`、`rolls`|相机磨损、状态、快门次数、胶卷类型（旧卷默认 INSTANT）、已用曝光和装载顺序；`reserveShot` 事务更新修订号，耗尽时删除该卷。|
 |`prints`|按 mapId 存 128×128 色板索引、photoId、网格与行列位置。启动时 `restorePrints` 查找地图并安装静态渲染器。地图名称由物品元数据承载。|
 |`pending_tiles`|壁画拼块的待交付 mapId、玩家与标题；背包确认后删除，重新登录时核对未确认的交付。|
 |`photo_renders`|按 photoId 与网格边长存 512、384、256 三档正方形。复制原片会创建新 mapId；放大将所选图切成 128×128 拼块。消耗最后一张登记原片时删除共享放大图。|
+|`negatives`|逐张登记 128×128 色板像素、摄影师、标题和类型。暗房冲洗在同一事务写入 `prints` 并删除负片；重复底片不能再次兑现。|
+|`album_pages`|相册物品的 UUID、页位、唯一 mapId 和序列化照片物品。转赠相册不修改照片归属；遗失相册将无法通过菜单取回。数据库与玩家背包不具备跨存储原子性，必须配套备份。|
 |`photos`|保留旧相册结构；当前曝光和打印路径没有调用 `finishPhoto` 保存 JPEG 缩略图。不要据此清空旧表。|
 |客户端 `config/minemories.json`、`screenshots/minemories/`|本地设置与可选原始 PNG，文件名依据本地时区和拍摄时间生成。个人 webhook 明文存放在本地配置。|
 

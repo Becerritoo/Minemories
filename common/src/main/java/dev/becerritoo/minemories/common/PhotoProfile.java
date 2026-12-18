@@ -3,7 +3,11 @@ package dev.becerritoo.minemories.common;
 import java.awt.image.BufferedImage;
 
 /** 快门时锁定的镜片与冲洗参数。EV 以半档为单位，色温和颗粒为离散档。 */
-public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics) {
+public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics, FilmStock stock) {
+    public PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics) {
+        this(lens, ev, warmth, grain, vignette, optics, FilmStock.INSTANT);
+    }
+
     public PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette) {
         this(lens, ev, warmth, grain, vignette, Optics.STANDARD);
     }
@@ -20,7 +24,7 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
     public static final PhotoProfile CLEAR = new PhotoProfile(Lens.CLEAR, 0, 0, 0, false);
 
     public PhotoProfile {
-        if (optics == null || lens == null || ev < -4 || ev > 4 || warmth < -2 || warmth > 2 || grain < 0 || grain > 2) {
+        if (stock == null || optics == null || lens == null || ev < -4 || ev > 4 || warmth < -2 || warmth > 2 || grain < 0 || grain > 2) {
             throw new IllegalArgumentException("Perfil fuera de rango");
         }
     }
@@ -33,6 +37,7 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
     public String captureToken(String nonce) {
         if (equals(CLEAR)) return nonce;
         String lab = "lab1." + lens.name() + "." + ev + "." + warmth + "." + grain + "." + (vignette ? 1 : 0) + ".";
+        if (stock != FilmStock.INSTANT) nonce = "f1." + stock.name() + "." + nonce;
         if (optics.equals(Optics.STANDARD)) return lab + nonce;
         return lab + "o1." + optics.mm() + "." + optics.mode() + "." + optics.aperture() + "."
                 + optics.shutter() + "." + optics.iso() + "." + nonce;
@@ -49,9 +54,16 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
                 if (fields.length != 7 || fields[6].isEmpty()) return CLEAR;
                 optics = new Optics(Integer.parseInt(fields[1]), Optics.Mode.valueOf(fields[2]),
                         Integer.parseInt(fields[3]), Integer.parseInt(fields[4]), Integer.parseInt(fields[5]));
+                parts[6] = fields[6];
+            }
+            FilmStock stock = FilmStock.INSTANT;
+            if (parts[6].startsWith("f1.")) {
+                String[] film = parts[6].split("\\.", 3);
+                if (film.length != 3 || film[2].isEmpty()) return CLEAR;
+                stock = FilmStock.valueOf(film[1]);
             }
             return new PhotoProfile(Lens.valueOf(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
-                    Integer.parseInt(parts[4]), parts[5].equals("1"), optics);
+                    Integer.parseInt(parts[4]), parts[5].equals("1"), optics, stock);
         } catch (IllegalArgumentException ignored) {
             return CLEAR;
         }
@@ -89,6 +101,17 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
                         g = g * 0.62 + luma * 0.18 + 27;
                         b = b * 0.56 + luma * 0.15 + 33;
                     }
+                }
+                switch (stock) {
+                    case INSTANT -> { }
+                    case DAYLIGHT -> {
+                        double gray = (r + g + b) / 3;
+                        r += (r - gray) * 0.14;
+                        g += (g - gray) * 0.18;
+                        b += (b - gray) * 0.22 + 4;
+                    }
+                    case PORTRAIT -> { r = r * 0.95 + 16; g = g * 0.93 + 12; b = b * 0.88 + 11; }
+                    case MONO -> r = g = b = (r * 0.28 + g * 0.62 + b * 0.10 - 112) * 1.15 + 112;
                 }
                 double dx = (x + 0.5) * 2 / width - 1;
                 double radius = dx * dx + dy * dy;

@@ -1,6 +1,7 @@
 package dev.becerritoo.minemories.paper;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -16,6 +17,8 @@ import java.util.UUID;
 
 /** 处理状态查询、配置重载、封禁管理和已登记物品的发放，并提供命令补全。 */
 final class MinemoriesCommand implements CommandExecutor, TabCompleter {
+    private static final List<String> PLAYER = List.of("menu", "camera", "album", "note", "shutter");
+    private static final List<String> ADMIN = List.of("status", "reload", "ban", "unban", "give");
     private final MinemoriesPlugin plugin;
 
     MinemoriesCommand(MinemoriesPlugin plugin) {
@@ -25,63 +28,92 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
-        if (!sender.hasPermission("minemories.admin")) {
-            sender.sendMessage("§cNo tienes permiso.");
+        String subcommand = args.length == 0 ? (sender instanceof Player ? "menu" : "status")
+                : args[0].toLowerCase(Locale.ROOT);
+        if (!PLAYER.contains(subcommand) && !ADMIN.contains(subcommand)) {
+            sender.sendMessage("§6Minemories §7· 摄影服务");
+            if (sender.hasPermission("minemories.use")) {
+                sender.sendMessage("§f/minemories menu §7摄影中心  §f/minemories camera §7相机面板");
+                sender.sendMessage("§f/minemories album §7摄影相册  §f/minemories note <留言> §7照片题赠");
+                sender.sendMessage("§f/minemories shutter §7无线快门");
+            }
+            if (sender.hasPermission("minemories.admin")) sender.sendMessage("§f/minemories <status|reload|ban|unban|give>");
             return true;
         }
-        String subcommand = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
+        boolean admin = ADMIN.contains(subcommand);
+        if (!sender.hasPermission(admin ? "minemories.admin" : "minemories.use")) {
+            sender.sendMessage("§c你没有执行此命令的权限。");
+            return true;
+        }
+        if (!admin) {
+            CameraService cameras = plugin.cameras();
+            if (!(sender instanceof Player player)) sender.sendMessage("请在游戏内使用此命令。");
+            else if (cameras == null) player.sendMessage("§e摄影服务尚未就绪，请稍后再试。");
+            else switch (subcommand) {
+                case "menu" -> cameras.studio.home(player);
+                case "camera" -> cameras.openPanel(player);
+                case "album" -> cameras.studio.album(player);
+                case "shutter" -> cameras.studio.shutter(player);
+                case "note" -> cameras.dedicate(player, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
+            }
+            return true;
+        }
         switch (subcommand) {
             case "status" -> status(sender);
             case "reload" -> {
                 if (!plugin.reloadAll()) {
-                    sender.sendMessage("§cNo se recargó Minemories. Revisa la consola.");
+                    sender.sendMessage("§c重载失败，请检查服务器日志。");
                     return true;
                 }
-                sender.sendMessage("§aMinemories recargado. Transporte Minecraft: "
-                        + (plugin.uploadReady() ? "activo" : "inactivo"));
+                sender.sendMessage("§a重载完成。游戏内传输："
+                        + (plugin.uploadReady() ? "已启用" : "已停用"));
             }
             case "ban", "unban" -> changeBan(sender, subcommand.equals("ban"), args);
             case "give" -> give(sender, args);
-            default -> sender.sendMessage("§eUso: /minemories <status|reload|ban|unban|give>");
+            default -> sender.sendMessage("§e用法： /minemories <status|reload|ban|unban|give>");
         }
         return true;
     }
 
     private void status(CommandSender sender) {
         sender.sendMessage("§6Minemories §7v" + plugin.getPluginMeta().getVersion());
-        sender.sendMessage("§7Transporte Minecraft: " + (plugin.uploadReady() ? "§aactivo" : "§cinactivo")
-                + "§7 · transferencias activas: §f" + plugin.activeTransfers());
+        sender.sendMessage("§7游戏内传输：" + (plugin.uploadReady() ? "§a已启用" : "§c已停用")
+                + "§7 · 传输任务：§f" + plugin.activeTransfers());
         Settings settings = plugin.settings();
         if (settings == null) {
-            sender.sendMessage("§cRevisa config.yml y usa /minemories reload.");
+            sender.sendMessage("§c请检查 config.yml 后执行 /minemories reload。");
             return;
         }
-        sender.sendMessage("§7Imagen: §f" + settings.maxWidth() + "×" + settings.maxHeight()
-                + "§7 · objetivo: §f" + humanBytes(settings.targetFileBytes())
-                + "§7 · máximo: §f" + humanBytes(settings.maxFileBytes()));
-        sender.sendMessage("§7DiscordSRV: " + (plugin.discordSrvAvailable() ? "§adisponible" : "§eno disponible")
-                + "§7 · vinculación obligatoria: §f" + settings.requireDiscordLink());
-        sender.sendMessage("§7Destino Discord: §f" + plugin.discordDeliveryDescription());
-        sender.sendMessage("§7Captura de cámara: §f" + settings.cameraCaptureMode()
-                + "§7 · render del servidor: §f" + settings.serverRendererEnabled());
-        sender.sendMessage("§7Usuarios bloqueados: §f" + plugin.bans().size());
+        sender.sendMessage("§7图像：§f" + settings.maxWidth() + "×" + settings.maxHeight()
+                + "§7 · 目标大小：§f" + humanBytes(settings.targetFileBytes())
+                + "§7 · 上限：§f" + humanBytes(settings.maxFileBytes()));
+        sender.sendMessage("§7DiscordSRV: " + (plugin.discordSrvAvailable() ? "§a可用" : "§e不可用")
+                + "§7 · 强制绑定：§f" + settings.requireDiscordLink());
+        sender.sendMessage("§7Discord 目标：§f" + plugin.discordDeliveryDescription());
+        sender.sendMessage("§7拍摄模式：§f" + settings.cameraCaptureMode()
+                + "§7 · 服务端代拍：§f" + settings.serverRendererEnabled());
+        sender.sendMessage("§7已封禁玩家：§f" + plugin.bans().size());
         if (plugin.cameras() != null) {
             CameraStore.Stats stats = plugin.cameras().stats();
-            sender.sendMessage("§7Cámaras físicas: §aactivas§7 · cámaras: §f" + stats.cameras()
-                    + "§7 · rollos: §f" + stats.rolls() + "§7 · fotos: §f" + stats.photos());
+            sender.sendMessage("§7相机服务：§a已启用§7 · 相机：§f" + stats.cameras()
+                    + "§7 · 胶卷：§f" + stats.rolls() + "§7 · 照片：§f" + stats.photos());
         } else {
-            sender.sendMessage("§7Cámaras físicas: §cinactivas");
+            sender.sendMessage("§7相机服务：§c已停用");
         }
     }
 
     private void give(CommandSender sender, String[] args) {
-        if (args.length < 3 || plugin.cameras() == null) {
-            sender.sendMessage("§eUso: /minemories give <jugador> <camera|rollo> [cantidad]");
+        if (plugin.cameras() == null) {
+            sender.sendMessage("§e相机服务尚未就绪，无法发放物品。");
+            return;
+        }
+        if (args.length < 3 || args.length > 4) {
+            sender.sendMessage("§e用法： /minemories give <玩家> <camera|roll> [数量]");
             return;
         }
         var player = Bukkit.getPlayerExact(args[1]);
         if (player == null) {
-            sender.sendMessage("§cEse jugador no está conectado.");
+            sender.sendMessage("§c该玩家当前不在线。");
             return;
         }
         boolean camera;
@@ -90,36 +122,36 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
         } else if (args[2].equalsIgnoreCase("roll") || args[2].equalsIgnoreCase("rollo")) {
             camera = false;
         } else {
-            sender.sendMessage("§cEl tipo debe ser camera o rollo.");
+            sender.sendMessage("§c类型应为 camera 或 roll。");
             return;
         }
         int amount = 1;
         if (args.length >= 4) {
             try {
-                amount = Math.max(1, Math.min(64, Integer.parseInt(args[3])));
+                amount = Integer.parseInt(args[3]);
+                if (amount < 1 || amount > 64) throw new NumberFormatException();
             } catch (NumberFormatException exception) {
-                sender.sendMessage("§cLa cantidad no es válida.");
+                sender.sendMessage("§c数量必须为 1 至 64 的整数。");
                 return;
             }
         }
         plugin.cameras().give(player, camera, amount);
-        sender.sendMessage("§aEntregados " + amount + (camera ? " cámara(s)" : " rollo(s)")
-                + " a " + player.getName() + '.');
+        sender.sendMessage("§a已向 " + player.getName() + " 发放 " + amount + (camera ? " 台相机。" : " 卷即时相纸。"));
     }
 
     private void changeBan(CommandSender sender, boolean ban, String[] args) {
-        if (args.length < 2) {
-            sender.sendMessage("§eUso: /minemories " + (ban ? "ban" : "unban") + " <jugador|UUID>");
+        if (args.length != 2) {
+            sender.sendMessage("§e用法： /minemories " + (ban ? "ban" : "unban") + " <玩家|UUID>");
             return;
         }
         UUID playerId = resolveUuid(args[1]);
         if (playerId == null) {
-            sender.sendMessage("§cNo se encontró ese jugador o UUID.");
+            sender.sendMessage("§c未找到对应玩家，请检查玩家名或 UUID。");
             return;
         }
         boolean changed = ban ? plugin.bans().add(playerId) : plugin.bans().remove(playerId);
-        sender.sendMessage((changed ? "§a" : "§e") + (ban ? "Bloqueo" : "Desbloqueo")
-                + (changed ? " aplicado a " : " sin cambios para ") + playerId + '.');
+        sender.sendMessage((changed ? "§a" : "§e") + (ban ? "封禁" : "解除封禁")
+                + (changed ? "成功：" : "状态未改变：") + playerId + '.');
     }
 
     private static UUID resolveUuid(String input) {
@@ -146,9 +178,13 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
                                                  @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
             String prefix = args[0].toLowerCase(Locale.ROOT);
-            return Arrays.asList("status", "reload", "ban", "unban", "give").stream()
+            var choices = new java.util.ArrayList<>(List.of("help"));
+            if (sender.hasPermission("minemories.use")) choices.addAll(PLAYER);
+            if (sender.hasPermission("minemories.admin")) choices.addAll(ADMIN);
+            return choices.stream()
                     .filter(value -> value.startsWith(prefix)).toList();
         }
+        if (!sender.hasPermission("minemories.admin")) return List.of();
         if (args.length == 2 && (args[0].equalsIgnoreCase("ban") || args[0].equalsIgnoreCase("unban"))) {
             String prefix = args[1].toLowerCase(Locale.ROOT);
             return Bukkit.getOnlinePlayers().stream().map(player -> player.getName())
@@ -161,7 +197,7 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
             String prefix = args[2].toLowerCase(Locale.ROOT);
-            return List.of("camera", "rollo").stream().filter(value -> value.startsWith(prefix)).toList();
+            return List.of("camera", "roll").stream().filter(value -> value.startsWith(prefix)).toList();
         }
         return List.of();
     }

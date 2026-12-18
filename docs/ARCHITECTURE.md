@@ -35,7 +35,7 @@ flowchart TB
 |`forge/`|ForgeGradle `[7.0.17,8)`、Forge 66.1.5、eventbus-validator 7.0.6。`mods.toml` 声明环境，JAR 清单指定 Mixin 配置。|
 |`neoforge/`|ModDevGradle 2.0.148、NeoForge 26.3.0.101，`neoforge.mods.toml` 声明依赖和 Mixin。|
 |`paper/`|Paper API `26.3.build.240-stable` 为编译期依赖。运行时使用 Bukkit/Paper、JDBC、JDK HTTP 和图像库。可选集成通过反射接入。`sqlite-jdbc:3.49.1.0` 仅在测试运行时声明。|
-|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷、四款镜片的物品定义、模型和贴图。与 Fabric 内置资源同名。|
+|`resource-pack/`|格式 97.1；相机、损坏相机、胶卷、四款滤镜、三支定焦镜头及便携三脚架的物品定义、模型和贴图。与 Fabric 内置资源同名。|
 |`tools/`|`TextureResizer.java` 是独立的 32×32 最近邻纹理转换工具，不是构建步骤。|
 |`gradle/`、`gradlew`、`gradle.properties`|Gradle 9.6.0 Wrapper、版本和缓存参数。构建脚本为 Groovy DSL，运行代码为 Java。|
 |`.github/workflows/`|`ci.yml` 检查 main 与 PR；`release.yml` 校验标签、构建、生成 SHA-256 和 GitHub Release；Modrinth、Hangar 发布工作流限定上游库，后者使用 Hangar 插件 0.1.4。|
@@ -160,3 +160,9 @@ SQL 事务仅覆盖相应数据库操作，不包括玩家背包、世界存档�
 - **策略与组合**：`DiscordDelivery.send` / `description` 提供机器人与 webhook 两种实现；入口负责装配，拍摄路径按模式和能力分支，不是每个加载器各写一套编码器。
 - **事件与状态**：Bukkit 监听器、加载器事件及 Mixin 驱动状态；客户端以锁保护队列并回到游戏线程处理完成回调。Paper 主线程操作世界与背包，后台处理 CPU 和网络工作。`CameraStore` 使用同步方法、短连接及显式事务，不能假设所有 I/O 都异步。
 - **数据边界**：常用 `final` 类、包内可见服务、Java `record` 快照、`Optional` 和结果对象；多个像素数组使用防御性复制。修改协议时须同步更新编码、解码、测试和说明；修改物品状态时须考虑旧签名和存档。
+
+### Golden Carrot · 光学与社交首批
+
+- `Optics` 统一管理焦距、曝光档位和代拍景深；`PhotoLab` 从原片进行一次中心裁切，暗房调参保留光学参数。`Protocol` 的 10 号提示仅更新取景框。
+- `CameraPanel` 不保管装备，面板操作在下一 tick 复核持有者的相机身份与修订。`CameraService` 沿用胶卷签名和装卸事务，新增背包槽位、题赠和机位生命周期。`ServerCaptureService` 在出队扣片前再次验证合影机位，`ServerSceneRenderer` 按固定机位取景并允许摄影师入镜。合影不调用 Discord 发送。
+- `craftengine/configuration/items.yml` 和 `resource-pack/assets/minemories` 是新器材定义与美术源；沿用 CE/Geyser 转换，不生成第二套 Bedrock 包。CI 覆盖档位、令牌、裁切、深度虚化和 CE 资源一致性。菜单操作、跨端显示与实机效果不在云端测试范围。

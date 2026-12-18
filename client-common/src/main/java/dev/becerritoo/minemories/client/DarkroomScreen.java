@@ -85,7 +85,7 @@ final class DarkroomScreen extends Screen {
     }
 
     private void change(int ev, int warmth, int amount, boolean corners) {
-        profile = new PhotoProfile(initial.lens(), Math.clamp(ev, -4, 4), Math.clamp(warmth, -2, 2), amount, corners);
+        profile = new PhotoProfile(initial.lens(), Math.clamp(ev, -4, 4), Math.clamp(warmth, -2, 2), amount, corners, initial.optics());
         original = false;
         update();
     }
@@ -176,7 +176,7 @@ final class DarkroomScreen extends Screen {
                         i == 0 || i == 63 ? 0xffef785d : 0xff82b6bb);
             }
         } else g.centeredText(font, Component.literal(message), mid, top + h / 2, 0xffeeeeee);
-        g.text(font, Component.literal(busy ? "Revelando…" : negative.width() + " × " + negative.height()),
+        g.text(font, Component.literal(busy ? "Revelando…" : profile.optics().crop(negative.width()) + " × " + profile.optics().crop(negative.height())),
                 left + 92, top + h - 22, GOLD);
         super.extractRenderState(g, mx, my, delta);
     }

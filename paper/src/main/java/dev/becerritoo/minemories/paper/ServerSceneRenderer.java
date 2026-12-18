@@ -34,9 +34,9 @@ final class ServerSceneRenderer {
     }
 
     /** 在主线程复制拍摄范围内已加载的区块和实体信息。 */
-    static Scene capture(Player player, Settings settings) {
+    static Scene capture(Player player, Settings settings, org.bukkit.Location anchor) {
         World world = player.getWorld();
-        var eye = player.getEyeLocation();
+        var eye = anchor == null ? player.getEyeLocation() : anchor;
         Vector forward = eye.getDirection().normalize();
         Vector right = forward.clone().crossProduct(new Vector(0, 1, 0));
         if (right.lengthSquared() < 0.0001) {
@@ -64,7 +64,10 @@ final class ServerSceneRenderer {
         if (settings.serverRendererEntities()) {
             BoundingBox area = BoundingBox.of(eye, distance, distance, distance);
             for (Entity entity : world.getNearbyEntities(area)) {
-                if (entity == player || entity.getType() == EntityType.ITEM
+                if ((entity == player && anchor == null) || (entity != player && !player.canSee(entity))
+                        || (entity instanceof Player subject && (subject.isInvisible()
+                        || subject.getGameMode() == org.bukkit.GameMode.SPECTATOR))
+                        || entity.getType() == EntityType.ITEM
                         || entity.getType() == EntityType.EXPERIENCE_ORB) {
                     continue;
                 }
@@ -92,7 +95,7 @@ final class ServerSceneRenderer {
     static Rendered render(Scene scene, PhotoProfile profile) {
         BufferedImage photograph = new BufferedImage(IMAGE_WIDTH, IMAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
         double[] depth = new double[IMAGE_WIDTH * IMAGE_HEIGHT];
-        double tanVertical = Math.tan(Math.toRadians(70.0 / 2.0));
+        double tanVertical = Math.tan(Math.toRadians(70.0 / 2.0)) / profile.optics().zoom();
         double tanHorizontal = tanVertical * IMAGE_WIDTH / (double) IMAGE_HEIGHT;
         for (int y = 0; y < IMAGE_HEIGHT; y++) {
             double screenY = (1.0 - 2.0 * ((y + 0.5) / IMAGE_HEIGHT)) * tanVertical;
@@ -115,6 +118,7 @@ final class ServerSceneRenderer {
         }
         accentTerrainEdges(photograph, depth);
         drawEntities(scene, photograph, depth, tanHorizontal, tanVertical);
+        profile.optics().focus(photograph, depth);
         profile.develop(photograph);
 
         BufferedImage instax = new BufferedImage(MAP_SIZE, MAP_SIZE, BufferedImage.TYPE_INT_RGB);

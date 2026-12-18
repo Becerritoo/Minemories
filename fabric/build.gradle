@@ -26,7 +26,7 @@ processResources {
     inputs.property("version", project.version)
     inputs.property("minecraft_version", minecraft_version)
     from(rootProject.file("resource-pack")) {
-        include("pack.mcmeta", "assets/minemories/**/lens_*")
+        include("pack.mcmeta", "assets/minemories/**/lens_*", "assets/minemories/**/prime_*", "assets/minemories/**/tripod.*")
     }
     filesMatching("fabric.mod.json") {
         expand("version": project.version, "minecraft_version": minecraft_version)

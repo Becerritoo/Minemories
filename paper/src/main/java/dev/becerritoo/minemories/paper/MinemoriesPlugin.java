@@ -53,6 +53,15 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
             command.setExecutor(handler);
             command.setTabCompleter(handler);
         }
+        PluginCommand photo = getCommand("gcphoto");
+        if (photo != null) photo.setExecutor((sender, cmd, label, args) -> {
+            if (!(sender instanceof Player player)) sender.sendMessage("请在游戏内使用。");
+            else if (cameras == null) player.sendMessage("§e摄影服务尚未就绪。");
+            else if (args.length > 0 && args[0].equalsIgnoreCase("note")) {
+                cameras.dedicate(player, String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)));
+            } else cameras.openPanel(player);
+            return true;
+        });
         reloadAll();
         // 若 CE 在本插件之前已完成加载，不必等管理员再次重载资源包。
         Bukkit.getScheduler().runTask(this, () -> {
@@ -334,12 +343,12 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
         return cameras;
     }
 
-    void requestServerCapture(Player player, CameraStore.CameraRecord camera, PhotoProfile profile) {
+    void requestServerCapture(Player player, CameraStore.CameraRecord camera, PhotoProfile profile, org.bukkit.Location anchor) {
         if (serverCapture == null) {
             player.sendMessage("§eEl renderizador fotográfico del servidor no está disponible.");
             return;
         }
-        serverCapture.request(player, camera, profile);
+        serverCapture.request(player, camera, profile, anchor);
     }
 
     boolean isAuthenticated(Player player) {

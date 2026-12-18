@@ -1,6 +1,7 @@
 package dev.becerritoo.minemories.client;
 
 import dev.becerritoo.minemories.common.PhotoProfile;
+import dev.becerritoo.minemories.common.Optics;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -9,6 +10,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PhotoLabTest {
+    @Test void lensCropsTheSameCentralAreaForProofAndExport() throws Exception {
+        var image = new BufferedImage(170, 136, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(85, 68, 0xff884422);
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        var profile = new PhotoProfile(PhotoProfile.Lens.CLEAR, 0, 0, 0, false,
+                Optics.dial(85, Optics.Mode.AUTO, 2, 2, 0));
+        var source = new PhotoData(out.toByteArray(), 170, 136, 1L, profile.captureToken("nonce"));
+        assertEquals(70, PhotoLab.proof(source).getWidth());
+        var developed = PhotoLab.develop(source, profile);
+        assertEquals(70, developed.width());
+        assertEquals(56, developed.height());
+        var result = ImageIO.read(new ByteArrayInputStream(developed.pngBytes()));
+        assertEquals(0xff884422, result.getRGB(35, 28));
+    }
+
     @Test void developFromOriginalWithoutChangingSession() throws Exception {
         var image = new BufferedImage(640, 320, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(1, 1, 0xffccaabb);

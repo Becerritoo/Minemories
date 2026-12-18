@@ -8,14 +8,24 @@ import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 
 /** 只在 CE 就绪后建立模板。签名、修订号等动态字段仍由 CameraService 维护。 */
-record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens, ItemStack> lenses) {
+record CameraItems(ItemStack camera, ItemStack broken, ItemStack film, Map<Lens, ItemStack> lenses,
+                   Map<Integer, ItemStack> primes, ItemStack tripod) {
     static CameraItems load() {
         return new CameraItems(load("camera", Material.SPYGLASS), load("camera_broken", Material.SPYGLASS),
                 load("film_roll", Material.PAPER), Map.of(
                         Lens.AMBER, load("lens_amber", Material.GLASS_PANE),
                         Lens.SILVER, load("lens_silver", Material.GLASS_PANE),
                         Lens.POLAR, load("lens_polar", Material.GLASS_PANE),
-                        Lens.FADE, load("lens_fade", Material.GLASS_PANE)));
+                        Lens.FADE, load("lens_fade", Material.GLASS_PANE)),
+                Map.of(50, load("prime_50", Material.FLINT), 85, load("prime_85", Material.FLINT),
+                        135, load("prime_135", Material.FLINT)), load("tripod", Material.FLINT));
+    }
+
+    boolean carries(org.bukkit.entity.Player player, ItemStack template) {
+        for (ItemStack item : player.getInventory().getStorageContents()) {
+            if (item != null && matches(item, template)) return true;
+        }
+        return matches(player.getInventory().getItemInOffHand(), template);
     }
 
     Lens lens(ItemStack item) {

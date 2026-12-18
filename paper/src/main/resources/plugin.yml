@@ -9,6 +9,10 @@ depend: [CraftEngine]
 softdepend: [DiscordSRV, AuthMe, FastLogin]
 # 管理命令及其使用权限。运行时说明沿用原文。
 commands:
+  gcphoto:
+    description: 金胡萝卜摄影社 · 主手持相机打开摄影面板
+    usage: /gcphoto [note 留言]
+    permission: minemories.use
   minemories:
     description: Administra Minemories.
     usage: /minemories <status|reload|ban|unban|give>

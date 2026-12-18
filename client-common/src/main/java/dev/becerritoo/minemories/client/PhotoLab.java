@@ -18,7 +18,9 @@ final class PhotoLab {
         try {
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(source.pngBytes()));
             if (image == null) throw new IOException("PNG inválido");
-            return image;
+            var optics = PhotoProfile.fromToken(source.cameraCaptureToken()).optics();
+            int w = optics.crop(image.getWidth()), h = optics.crop(image.getHeight());
+            return image.getSubimage((image.getWidth() - w) / 2, (image.getHeight() - h) / 2, w, h);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
@@ -45,7 +47,7 @@ final class PhotoLab {
         profile.develop(image);
         try (var bytes = new ByteArrayOutputStream()) {
             if (!ImageIO.write(image, "png", bytes)) throw new IOException("PNG no disponible");
-            return new PhotoData(bytes.toByteArray(), source.width(), source.height(),
+            return new PhotoData(bytes.toByteArray(), image.getWidth(), image.getHeight(),
                     source.capturedAtEpochMillis(), source.cameraCaptureToken());
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

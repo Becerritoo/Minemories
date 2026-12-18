@@ -222,6 +222,8 @@ public final class NetworkBridge {
             handleTicketResponse(data);
         } else if (opcode == Protocol.UPLOAD_RESULT) {
             handleUploadResult(data);
+        } else if (opcode == Protocol.VIEWFINDER) {
+            CameraAimController.setFocalLength(Protocol.viewfinderMm(data));
         } else if (opcode == Protocol.CAMERA_TRIGGER) {
             handleCameraTrigger(data);
         } else if (opcode == Protocol.ALBUM_BEGIN || opcode == Protocol.ALBUM_CHUNK) {

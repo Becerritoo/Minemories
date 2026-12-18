@@ -1,0 +1,41 @@
+package dev.becerritoo.minemories.common;
+
+import java.awt.image.BufferedImage;
+import java.util.Arrays;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class OpticsTest {
+    @Test void priorityModesBalanceLightUntilTheOtherDialHitsItsLimit() {
+        assertEquals(0, Optics.dial(50, Optics.Mode.A, 1, 2, 1).stops());
+        assertEquals(0, Optics.dial(50, Optics.Mode.S, 2, 3, 0).stops());
+        assertEquals(-2, Optics.dial(85, Optics.Mode.A, 6, 1, 0).stops());
+        assertEquals(Optics.STANDARD, Optics.dial(35, Optics.Mode.AUTO, 6, 0, 4));
+        assertEquals(1, Optics.dial(35, Optics.Mode.M, 2, 2, 1).stops());
+    }
+
+    @Test void cropAndExposureSurviveTheExistingTrigger() throws Exception {
+        var optical = new Optics(135, Optics.Mode.M, 1, 3, 4);
+        var look = new PhotoProfile(PhotoProfile.Lens.FADE, 1, -1, 0, true, optical);
+        String token = look.captureToken("random");
+        var packet = Protocol.encodeCameraTrigger(new Protocol.CameraTrigger(token, 16, 8));
+        assertEquals(look, PhotoProfile.fromToken(Protocol.decodeCameraTrigger(packet).captureToken()));
+        assertEquals(135, Protocol.viewfinderMm(Protocol.viewfinder(135)));
+        assertEquals(35, Protocol.viewfinderMm(Protocol.viewfinder(90)));
+        assertEquals(350, optical.crop(1350));
+        assertEquals(PhotoProfile.CLEAR, PhotoProfile.fromToken(token.replace(".135.", ".0.")));
+    }
+
+    @Test void subjectStaysSharpWhileFarDetailIsSoftened() {
+        var frame = new BufferedImage(15, 15, BufferedImage.TYPE_INT_RGB);
+        double[] depth = new double[225];
+        Arrays.fill(depth, 12);
+        for (int y = 5; y < 10; y++) for (int x = 5; x < 10; x++) depth[y * 15 + x] = 2;
+        frame.setRGB(7, 7, 0xffffff);
+        frame.setRGB(1, 1, 0xffffff);
+        new Optics(85, Optics.Mode.A, 0, 4, 0).focus(frame, depth);
+        assertEquals(0xffffff, frame.getRGB(7, 7) & 0xffffff);
+        int far = frame.getRGB(1, 1) & 0xffffff;
+        assertTrue(far > 0 && far < 0xffffff);
+    }
+}

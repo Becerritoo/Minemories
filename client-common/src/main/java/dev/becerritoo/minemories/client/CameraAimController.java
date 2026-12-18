@@ -11,6 +11,10 @@ import net.minecraft.world.item.Items;
 public final class CameraAimController {
     private static final Identifier CAMERA_MODEL = Identifier.fromNamespaceAndPath("minemories", "camera");
     private static boolean shutterSent;
+    private static int focalLength = 35;
+
+    public static void setFocalLength(int mm) { focalLength = mm; }
+    public static int focalLength() { return focalLength; }
 
     private CameraAimController() {
     }
@@ -45,6 +49,7 @@ public final class CameraAimController {
     }
 
     public static void reset() {
+        focalLength = 35;
         shutterSent = false;
     }
 }

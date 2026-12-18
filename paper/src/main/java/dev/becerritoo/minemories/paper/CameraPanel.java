@@ -1,6 +1,8 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.common.Optics;
 import dev.becerritoo.minemories.common.PhotoProfile;
+import dev.becerritoo.minemories.common.PhotoProfile.Lens;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -19,19 +21,33 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** 机背拨盘按玩家保存到本次在线会话结束；镜片只读取副手，不在菜单中存取物品。 */
+/** 不托管玩家装备。面板内只有展示副本，开拍时重新检查背包和相机。 */
 final class CameraPanel implements Listener {
+    enum Action { LOAD, UNLOAD, SHOOT, GROUP }
+    private final MinemoriesPlugin plugin;
     private final Map<UUID, Dials> settings = new HashMap<>();
 
+    CameraPanel(MinemoriesPlugin plugin) { this.plugin = plugin; }
+
     private static final class Dials {
-        int ev, warmth, grain, delay;
+        int ev, warmth, grain, delay, iso;
+        int aperture = 2, shutter = 2, mm = 35;
         boolean vignette;
+        Optics.Mode mode = Optics.Mode.AUTO;
+        Lens filter = Lens.CLEAR;
     }
 
     private static final class Panel implements InventoryHolder {
-        private final Inventory inventory = Bukkit.createInventory(this, 27, "§8MINEMORIES   /   Cámara");
+        final Inventory menu = Bukkit.createInventory(this, 45, "§6Golden Carrot §8· 金胡萝卜摄影社");
+        final CameraStore.CameraRecord camera;
+        final CameraItems items;
+        boolean pending;
 
-        @Override public Inventory getInventory() { return inventory; }
+        Panel(CameraStore.CameraRecord camera, CameraItems items) {
+            this.camera = camera;
+            this.items = items;
+        }
+        @Override public Inventory getInventory() { return menu; }
     }
 
     private Dials dials(Player player) {
@@ -40,38 +56,59 @@ final class CameraPanel implements Listener {
 
     PhotoProfile profile(Player player, CameraItems items) {
         Dials d = dials(player);
-        return new PhotoProfile(items.lens(player.getInventory().getItemInOffHand()),
-                d.ev, d.warmth, d.grain, d.vignette);
+        if (d.mm != 35 && !items.carries(player, items.primes().get(d.mm))) d.mm = 35;
+        if (d.filter != Lens.CLEAR && !items.carries(player, items.lenses().get(d.filter))) d.filter = Lens.CLEAR;
+        Lens hand = items.lens(player.getInventory().getItemInOffHand());
+        return new PhotoProfile(hand == Lens.CLEAR ? d.filter : hand, d.ev, d.warmth, d.grain, d.vignette,
+                Optics.dial(d.mm, d.mode, d.aperture, d.shutter, d.iso));
     }
 
     int delay(Player player) { return dials(player).delay; }
 
-    void open(Player player, CameraItems items, int exposures) {
-        Inventory menu = new Panel().getInventory();
-        PhotoProfile profile = profile(player, items);
-        ItemStack lens = items.lenses().get(profile.lens());
-        menu.setItem(2, lens == null ? icon(Material.GLASS, "Natural", "Filtro en la mano secundaria") : lens.clone());
-        menu.setItem(4, icon(Material.MAP, "Película · " + exposures, "Agáchate + clic derecho con rollo"));
+    void open(Player player, CameraItems items, CameraStore.CameraRecord camera, int exposures) {
+        Panel panel = new Panel(camera, items);
         int light = player.getEyeLocation().getBlock().getLightLevel();
-        menu.setItem(6, icon(Material.DAYLIGHT_DETECTOR, "Luz local · " + light + "/15",
-                light < 6 ? "Poca luz · prueba +1 EV" : light > 13 ? "Luz alta · prueba -0.5 EV" : "Luz media · prueba 0 EV"));
-        draw(menu, dials(player));
-        player.openInventory(menu);
+        panel.menu.setItem(2, icon(Material.MAP, "余片 · " + exposures + " 张", "耐久 " + (camera.maxDamage() - camera.damage())));
+        panel.menu.setItem(4, icon(Material.GOLDEN_CARROT, "金胡萝卜摄影社", "轻触切换，设置保留到退出", "镜头与滤镜只需随身携带"));
+        panel.menu.setItem(6, icon(Material.DAYLIGHT_DETECTOR, "环境亮度 · " + light + "/15",
+                light < 6 ? "弱光 · 尝试 +1 EV" : light > 13 ? "强光 · 尝试 -0.5 EV" : "柔光 · 尝试 0 EV"));
+        panel.menu.setItem(36, icon(Material.PAPER, "装卷", "使用背包中第一卷已登记胶卷"));
+        panel.menu.setItem(37, icon(Material.HOPPER, "退卷", "取出最后装入的胶卷"));
+        panel.menu.setItem(39, icon(Material.REDSTONE, "重置参数"));
+        panel.menu.setItem(40, icon(Material.LIME_DYE, "返回取景"));
+        panel.menu.setItem(42, icon(items.camera(), "快门", "沿当前视线拍摄", "倒计时开始后请松开潜行", plugin.settings().serverRendererPublish() ? "普通代拍可能同步至 Discord" : "普通代拍不自动发布"));
+        panel.menu.setItem(44, icon(items.tripod(), "好友合影 · 10 秒", "携带三脚架，固定此刻的视角", "松开潜行，走到镜头前，保持手持相机", "仅打印，不自动发往 Discord"));
+        draw(player, panel);
+        player.openInventory(panel.menu);
     }
 
-    private void draw(Inventory menu, Dials d) {
-        String turn = "Clic izq. +  /  clic der. -";
-        menu.setItem(11, icon(Material.SUNFLOWER, "Exposición · " + d.ev / 2.0 + " EV", turn));
-        menu.setItem(12, icon(Material.BLAZE_POWDER, "Balance · " + d.warmth, "Frío -2  /  cálido +2", turn));
-        menu.setItem(13, icon(Material.GUNPOWDER, "Grano · " + d.grain, turn));
-        menu.setItem(14, icon(Material.BLACK_DYE, "Viñeta · " + (d.vignette ? "Sí" : "No"), "Oscurecer esquinas"));
-        menu.setItem(15, icon(Material.CLOCK, "Temporizador · " + d.delay + " s", "Agáchate para cancelar", turn));
-        menu.setItem(21, icon(Material.REDSTONE, "Restablecer", "Volver a los valores originales"));
-        menu.setItem(23, icon(Material.LIME_DYE, "Listo", "Ajustes activos hasta salir del servidor"));
+    private void draw(Player player, Panel panel) {
+        Inventory menu = panel.menu;
+        CameraItems items = panel.items;
+        Dials d = dials(player);
+        PhotoProfile look = profile(player, items);
+        Optics o = look.optics();
+        menu.setItem(10, icon(items.primes().getOrDefault(d.mm, items.camera()), "定焦 · " + d.mm + " mm", "轻触切换背包镜头 · 内置 35 mm"));
+        menu.setItem(11, icon(items.lenses().getOrDefault(look.lens(), new ItemStack(Material.GLASS)),
+                "滤镜 · " + look.lens().title, "轻触切换背包滤镜 · 副手优先"));
+        menu.setItem(12, icon(Material.COMPASS, "模式 · " + d.mode, "AUTO 原生 / A 光圈优先", "S 快门优先 / M 手动"));
+        menu.setItem(13, icon(Material.ENDER_PEARL, "光圈 · " + o.fNumber(), "轻触切换为光圈优先或手动调节"));
+        menu.setItem(14, icon(Material.REPEATER, "快门 · " + o.speed() + " 秒", "模拟曝光，不产生运动拖影"));
+        menu.setItem(15, icon(Material.GLOWSTONE_DUST, o.sensitivity(), "提高感光度会增加噪点"));
+        menu.setItem(16, icon(Material.CLOCK, "定时 · " + d.delay + " 秒", "0 → 3 → 10 · 潜行取消"));
+        menu.setItem(20, icon(Material.SUNFLOWER, "曝光补偿 · " + look.exposure(), "每次半档 · 首尾循环"));
+        menu.setItem(21, icon(Material.BLAZE_POWDER, "冷暖 · " + d.warmth, "冷 -2 → 暖 +2"));
+        menu.setItem(22, icon(Material.GUNPOWDER, "颗粒 · " + d.grain));
+        menu.setItem(23, icon(Material.BLACK_DYE, "暗角 · " + (d.vignette ? "开" : "关")));
+        menu.setItem(24, icon(Material.SPYGLASS, "相对曝光 · " + (o.stops() + d.ev / 2.0) + " EV", "参考 F4  1/125  ISO 100", "超出 ±6 EV 按极值冲洗"));
     }
 
     private ItemStack icon(Material material, String name, String... lines) {
-        ItemStack icon = new ItemStack(material);
+        return icon(new ItemStack(material), name, lines);
+    }
+
+    private ItemStack icon(ItemStack template, String name, String... lines) {
+        ItemStack icon = template.clone();
         icon.editMeta(meta -> {
             meta.setDisplayName("§6" + name);
             meta.setLore(List.of(lines));
@@ -81,37 +118,78 @@ final class CameraPanel implements Listener {
 
     @EventHandler
     public void click(InventoryClickEvent event) {
-        Inventory menu = event.getView().getTopInventory();
-        if (!(menu.getHolder() instanceof Panel)) return;
+        if (!(event.getView().getTopInventory().getHolder() instanceof Panel panel)) return;
         event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player) || !(event.isLeftClick() || event.isRightClick())) return;
+        if (panel.pending || !(event.getWhoClicked() instanceof Player player)
+                || !(event.isLeftClick() || event.isRightClick()) || event.isShiftClick()) return;
         Dials d = dials(player);
         int step = event.isRightClick() ? -1 : 1;
-        switch (event.getRawSlot()) {
-            case 11 -> d.ev = Math.clamp(d.ev + step, -4, 4);
-            case 12 -> d.warmth = Math.clamp(d.warmth + step, -2, 2);
-            case 13 -> d.grain = Math.floorMod(d.grain + step, 3);
-            case 14 -> d.vignette = !d.vignette;
-            case 15 -> d.delay = switch (d.delay) {
+        int slot = event.getRawSlot();
+        switch (slot) {
+            case 10 -> {
+                List<Integer> choices = List.of(35, 50, 85, 135);
+                do {
+                    d.mm = choices.get(Math.floorMod(choices.indexOf(d.mm) + step, choices.size()));
+                } while (d.mm != 35 && !panel.items.carries(player, panel.items.primes().get(d.mm)));
+                if (d.mm == 35) player.sendMessage("§7内置 35 mm · 将 50 / 85 / 135 mm 定焦镜头放入背包即可切换。");
+            }
+            case 11 -> {
+                if (panel.items.lens(player.getInventory().getItemInOffHand()) != Lens.CLEAR) {
+                    player.sendMessage("§e请先取下副手滤镜。");
+                    return;
+                }
+                do {
+                    d.filter = Lens.values()[Math.floorMod(d.filter.ordinal() + step, Lens.values().length)];
+                } while (d.filter != Lens.CLEAR && !panel.items.carries(player, panel.items.lenses().get(d.filter)));
+            }
+            case 12 -> d.mode = Optics.Mode.values()[Math.floorMod(d.mode.ordinal() + step, Optics.Mode.values().length)];
+            case 13 -> {
+                d.aperture = Math.floorMod(profile(player, panel.items).optics().aperture() + step, 7);
+                if (d.mode != Optics.Mode.M) d.mode = Optics.Mode.A;
+            }
+            case 14 -> {
+                d.shutter = Math.floorMod(profile(player, panel.items).optics().shutter() + step, 7);
+                if (d.mode != Optics.Mode.M) d.mode = Optics.Mode.S;
+            }
+            case 15 -> {
+                if (d.mode == Optics.Mode.AUTO) {
+                    d.mode = Optics.Mode.M;
+                    d.aperture = d.shutter = 2;
+                    d.iso = 0;
+                }
+                d.iso = Math.floorMod(d.iso + step, 7);
+            }
+            case 16 -> d.delay = switch (d.delay) {
                 case 0 -> step > 0 ? 3 : 10;
                 case 3 -> step > 0 ? 10 : 0;
                 default -> step > 0 ? 0 : 3;
             };
-            case 21 -> { d = new Dials(); settings.put(player.getUniqueId(), d); }
-            case 23 -> {
+            case 20 -> d.ev = Math.floorMod(d.ev + 4 + step, 9) - 4;
+            case 21 -> d.warmth = Math.floorMod(d.warmth + 2 + step, 5) - 2;
+            case 22 -> d.grain = Math.floorMod(d.grain + step, 3);
+            case 23 -> d.vignette = !d.vignette;
+            case 39 -> settings.put(player.getUniqueId(), new Dials());
+            case 36, 37, 40, 42, 44 -> {
+                panel.pending = true;
+                CameraService owner = plugin.cameras();
                 Bukkit.getScheduler().runTask(plugin, () -> {
-                    if (player.getOpenInventory().getTopInventory() == menu) player.closeInventory();
+                    if (!player.isOnline() || owner == null || plugin.cameras() != owner
+                            || player.getOpenInventory().getTopInventory().getHolder() != panel) return;
+                    player.closeInventory();
+                    if (slot != 40) owner.panelAction(player, panel.camera, switch (slot) {
+                        case 36 -> Action.LOAD;
+                        case 37 -> Action.UNLOAD;
+                        case 42 -> Action.SHOOT;
+                        default -> Action.GROUP;
+                    });
                 });
                 return;
             }
             default -> { return; }
         }
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.35f, 1.6f);
-        draw(menu, d);
+        draw(player, panel);
     }
-
-    private final MinemoriesPlugin plugin;
-    CameraPanel(MinemoriesPlugin plugin) { this.plugin = plugin; }
 
     @EventHandler
     public void drag(InventoryDragEvent event) {

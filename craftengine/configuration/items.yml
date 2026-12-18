@@ -4,60 +4,100 @@ items:
     material: spyglass
     item_model: minemories:camera
     data:
-      item_name: '<!i><gold>Cámara Minemories'
+      item_name: '<!i><gold>金胡萝卜 · 相机'
       components:
         minecraft:max_stack_size: 1
   minemories:camera_broken:
     material: spyglass
     item_model: minemories:camera_broken
     data:
-      item_name: '<!i><red>Cámara Minemories rota'
+      item_name: '<!i><red>金胡萝卜 · 损坏的相机'
       components:
         minecraft:max_stack_size: 1
   minemories:film_roll:
     material: paper
     item_model: minemories:film_roll
     data:
-      item_name: '<!i><yellow>Rollo fotográfico'
+      item_name: '<!i><yellow>摄影胶卷'
       components:
         minecraft:max_stack_size: 1
   minemories:lens_amber:
     material: glass_pane
     item_model: minemories:lens_amber
     data:
-      item_name: '<!i><gold>Filtro · Ámbar'
+      item_name: '<!i><gold>滤镜 · 琥珀'
       lore:
-        - '<!i><gray>Luz dorada · retrato'
-        - '<!i><dark_gray>Mano secundaria + cámara'
+        - '<!i><gray>暖金色 · 人像'
+        - '<!i><dark_gray>放入背包，在相机面板选择或副手使用'
       components:
         minecraft:max_stack_size: 1
   minemories:lens_silver:
     material: glass_pane
     item_model: minemories:lens_silver
     data:
-      item_name: '<!i><white>Filtro · Plata'
+      item_name: '<!i><white>滤镜 · 银盐'
       lore:
-        - '<!i><gray>Monocromo · alto contraste'
-        - '<!i><dark_gray>Mano secundaria + cámara'
+        - '<!i><gray>高反差 · 黑白'
+        - '<!i><dark_gray>放入背包，在相机面板选择或副手使用'
       components:
         minecraft:max_stack_size: 1
   minemories:lens_polar:
     material: glass_pane
     item_model: minemories:lens_polar
     data:
-      item_name: '<!i><aqua>Filtro · Polar'
+      item_name: '<!i><aqua>滤镜 · 极地'
       lore:
-        - '<!i><gray>Sombras frías · paisaje'
-        - '<!i><dark_gray>Mano secundaria + cámara'
+        - '<!i><gray>冷色 · 风景'
+        - '<!i><dark_gray>放入背包，在相机面板选择或副手使用'
       components:
         minecraft:max_stack_size: 1
   minemories:lens_fade:
     material: glass_pane
     item_model: minemories:lens_fade
     data:
-      item_name: '<!i><light_purple>Filtro · Retro'
+      item_name: '<!i><light_purple>滤镜 · 复古'
       lore:
-        - '<!i><gray>Negros suaves · pastel'
-        - '<!i><dark_gray>Mano secundaria + cámara'
+        - '<!i><gray>柔和 · 褪色'
+        - '<!i><dark_gray>放入背包，在相机面板选择或副手使用'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:prime_50:
+    material: flint
+    item_model: minemories:prime_50
+    data:
+      item_name: '<!i><gold>50mm · 日常'
+      lore:
+        - '<!i><gray>街角、集市与好友'
+        - '<!i><dark_gray>随身携带，在相机面板使用'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:prime_85:
+    material: flint
+    item_model: minemories:prime_85
+    data:
+      item_name: '<!i><gold>85mm · 人像'
+      lore:
+        - '<!i><gray>在远处捕捉自然神情'
+        - '<!i><dark_gray>随身携带，在相机面板使用'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:prime_135:
+    material: flint
+    item_model: minemories:prime_135
+    data:
+      item_name: '<!i><gold>135mm · 长焦'
+      lore:
+        - '<!i><gray>适合远景，视野较窄'
+        - '<!i><dark_gray>随身携带，在相机面板使用'
+      components:
+        minecraft:max_stack_size: 1
+  minemories:tripod:
+    material: flint
+    item_model: minemories:tripod
+    data:
+      item_name: '<!i><gold>合影三脚架'
+      lore:
+        - '<!i><gray>固定当前机位，十秒后拍摄'
+        - '<!i><dark_gray>随身携带，在相机面板使用'
       components:
         minecraft:max_stack_size: 1

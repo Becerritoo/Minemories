@@ -33,10 +33,10 @@ jobs:
           ce="build/release/minemories-craftengine-${version}.zip"
           test -s "$ce" || { echo "::error::文件缺失或为空：$ce"; exit 1; }
           unzip -t "$ce"
-          for lens in amber silver polar fade; do
+          for id in lens_amber lens_silver lens_polar lens_fade prime_50 prime_85 prime_135 tripod; do
             root=minemories/resourcepack/assets/minemories
-            unzip -p "$ce" minemories/configuration/items.yml | grep -F "minemories:lens_$lens:"
-            for asset in items/lens_$lens.json models/item/lens_$lens.json textures/item/lens_$lens.png; do
+            unzip -p "$ce" minemories/configuration/items.yml | grep -F "minemories:$id:"
+            for asset in items/$id.json models/item/$id.json textures/item/$id.png; do
               unzip -p "$ce" "$root/$asset" | cmp - "resource-pack/assets/minemories/$asset"
             done
           done

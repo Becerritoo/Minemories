@@ -20,9 +20,21 @@ abstract class InGameHudMixin {
             callback.cancel();
             if (Minecraft.getInstance().gui.hud.isHidden()) return;
             int w = context.guiWidth(), h = context.guiHeight();
+            int mm = CameraAimController.focalLength();
+            int cw = Math.max(1, (int) Math.round(w * 35.0 / mm));
+            int ch = Math.max(1, (int) Math.round(h * 35.0 / mm));
+            if (mm != 35) {
+                int left = (w - cw) / 2, top = (h - ch) / 2;
+                context.fill(0, 0, left, h, 0x99050910);
+                context.fill(left + cw, 0, w, h, 0x99050910);
+                context.fill(left, 0, left + cw, top, 0x99050910);
+                context.fill(left, top + ch, left + cw, h, 0x99050910);
+                context.text(Minecraft.getInstance().font, net.minecraft.network.chat.Component.literal(mm + " mm"),
+                        left, Math.max(2, top - 12), 0xfff6bd65);
+            }
             double ratio = MapPaletteCodec.PHOTO_WIDTH / (double) MapPaletteCodec.PHOTO_HEIGHT;
-            int fw = Math.min(w, (int) Math.round(h * ratio));
-            int fh = Math.min(h, (int) Math.round(w / ratio));
+            int fw = Math.min(cw, (int) Math.round(ch * ratio));
+            int fh = Math.min(ch, (int) Math.round(cw / ratio));
             int x = (w - fw) / 2, y = (h - fh) / 2;
             context.fill(0, 0, x, h, 0x50050910);
             context.fill(x + fw, 0, w, h, 0x50050910);

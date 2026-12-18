@@ -3,9 +3,12 @@ package dev.becerritoo.minemories.common;
 import java.awt.image.BufferedImage;
 
 /** 快门时锁定的镜片与冲洗参数。EV 以半档为单位，色温和颗粒为离散档。 */
-public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette) {
+public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette, Optics optics) {
+    public PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vignette) {
+        this(lens, ev, warmth, grain, vignette, Optics.STANDARD);
+    }
     public enum Lens {
-        CLEAR("Natural"), AMBER("Ámbar"), SILVER("Plata"), POLAR("Polar"), FADE("Retro");
+        CLEAR("自然"), AMBER("琥珀"), SILVER("银盐"), POLAR("极地"), FADE("复古");
 
         public final String title;
 
@@ -17,7 +20,7 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
     public static final PhotoProfile CLEAR = new PhotoProfile(Lens.CLEAR, 0, 0, 0, false);
 
     public PhotoProfile {
-        if (lens == null || ev < -4 || ev > 4 || warmth < -2 || warmth > 2 || grain < 0 || grain > 2) {
+        if (optics == null || lens == null || ev < -4 || ev > 4 || warmth < -2 || warmth > 2 || grain < 0 || grain > 2) {
             throw new IllegalArgumentException("Perfil fuera de rango");
         }
     }
@@ -29,7 +32,10 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
     // 协议 6 的旧客户端会原样回传令牌。随机部分不变，服务端始终按完整令牌查表。
     public String captureToken(String nonce) {
         if (equals(CLEAR)) return nonce;
-        return "lab1." + lens.name() + "." + ev + "." + warmth + "." + grain + "." + (vignette ? 1 : 0) + "." + nonce;
+        String lab = "lab1." + lens.name() + "." + ev + "." + warmth + "." + grain + "." + (vignette ? 1 : 0) + ".";
+        if (optics.equals(Optics.STANDARD)) return lab + nonce;
+        return lab + "o1." + optics.mm() + "." + optics.mode() + "." + optics.aperture() + "."
+                + optics.shutter() + "." + optics.iso() + "." + nonce;
     }
 
     public static PhotoProfile fromToken(String token) {
@@ -37,8 +43,15 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
         String[] parts = token.split("\\.", 7);
         if (parts.length != 7 || parts[6].isEmpty() || !(parts[5].equals("0") || parts[5].equals("1"))) return CLEAR;
         try {
+            Optics optics = Optics.STANDARD;
+            if (parts[6].startsWith("o1.")) {
+                String[] fields = parts[6].split("\\.", 7);
+                if (fields.length != 7 || fields[6].isEmpty()) return CLEAR;
+                optics = new Optics(Integer.parseInt(fields[1]), Optics.Mode.valueOf(fields[2]),
+                        Integer.parseInt(fields[3]), Integer.parseInt(fields[4]), Integer.parseInt(fields[5]));
+            }
             return new PhotoProfile(Lens.valueOf(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
-                    Integer.parseInt(parts[4]), parts[5].equals("1"));
+                    Integer.parseInt(parts[4]), parts[5].equals("1"), optics);
         } catch (IllegalArgumentException ignored) {
             return CLEAR;
         }
@@ -49,7 +62,7 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
         if (equals(CLEAR)) return;
         int width = image.getWidth(), height = image.getHeight();
         // sRGB -> 线性曝光 -> sRGB，查表避免逐像素 pow。
-        double gain = Math.pow(2, ev / 2.0);
+        double gain = Math.pow(2, Math.clamp(ev / 2.0 + optics.stops(), -6.0, 6.0));
         double[] tone = new double[256];
         for (int i = 0; i < tone.length; i++) {
             double s = i / 255.0;
@@ -83,7 +96,7 @@ public record PhotoProfile(Lens lens, int ev, int warmth, int grain, boolean vig
                 // 同一位置的颗粒固定，不因 A/B 切换或重复冲洗而闪烁。
                 int hash = (x * 0x1f123bb5 ^ y * 0x5f356495);
                 hash = (hash ^ (hash >>> 16)) * 0x45d9f3b;
-                double noise = grain * ((hash >>> 24) - 127.5) / 16;
+                double noise = (grain + optics.iso() * 0.38) * ((hash >>> 24) - 127.5) / 16;
                 row[x] = (pixel & 0xff000000) | channel(r * light + noise) << 16
                         | channel(g * light + noise) << 8 | channel(b * light + noise);
             }

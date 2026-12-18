@@ -37,12 +37,12 @@ final class ServerCaptureService implements AutoCloseable {
         this.discord = discord;
     }
 
-    void request(Player player, CameraStore.CameraRecord camera, PhotoProfile profile) {
+    void request(Player player, CameraStore.CameraRecord camera, PhotoProfile profile, Location anchor) {
         if (closed || !settings.serverRendererEnabled()) {
             player.sendMessage("§eEl renderizador fotográfico no está disponible.");
             return;
         }
-        String denied = policy(player);
+        String denied = policy(player, anchor == null);
         if (denied != null) {
             player.sendMessage("§c" + denied);
             return;
@@ -57,7 +57,7 @@ final class ServerCaptureService implements AutoCloseable {
             return;
         }
         scheduledPlayers.add(player.getUniqueId());
-        queue.addLast(new PendingCapture(player.getUniqueId(), camera.id(), camera.revision(), profile));
+        queue.addLast(new PendingCapture(player.getUniqueId(), camera.id(), camera.revision(), profile, anchor));
         if (active) {
             player.sendMessage("§eFotografía añadida a la cola de revelado (posición " + queue.size() + ").");
         }
@@ -78,11 +78,15 @@ final class ServerCaptureService implements AutoCloseable {
             drain();
             return;
         }
-        String denied = policy(player);
+        String denied = policy(player, pending.anchor() == null);
         if (denied != null) {
             scheduledPlayers.remove(pending.playerId());
             player.sendMessage("§c" + denied);
             drain();
+            return;
+        }
+        if (pending.anchor() != null && !cameras.validTripod(player, pending.anchor())) {
+            finishFailure(pending, "合影机位或器材已失效，未扣胶卷。");
             return;
         }
         UploadRateLimiter.Result permission = rateLimiter.acquire(player.getUniqueId(),
@@ -104,30 +108,30 @@ final class ServerCaptureService implements AutoCloseable {
 
         active = true;
         CameraService.CaptureReservation shot = reservation.get();
-        Location location = player.getLocation();
+        Location location = pending.anchor() == null ? player.getLocation() : pending.anchor();
         UUID worldId = player.getWorld().getUID();
         String playerName = player.getName();
         String discordId = plugin.discordId(player);
         boolean bypassCooldown = player.hasPermission("minemories.bypass.cooldown");
-        boolean publish = settings.serverRendererPublish() && discord != null;
+        boolean publish = pending.anchor() == null && settings.serverRendererPublish() && discord != null;
         TicketService.LocationSnapshot locationSnapshot = new TicketService.LocationSnapshot(
                 location.getWorld().getName(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
         ServerSceneRenderer.Scene scene;
         try {
-            scene = ServerSceneRenderer.capture(player, settings);
+            scene = ServerSceneRenderer.capture(player, settings, pending.anchor());
         } catch (RuntimeException exception) {
             finishFailure(pending, "No se pudo preparar la escena: " + exception.getMessage());
             return;
         }
         try {
             player.getWorld().playSound(location, Sound.BLOCK_DISPENSER_LAUNCH, 0.9f, 1.7f);
-            player.getWorld().spawnParticle(Particle.FLASH, player.getEyeLocation().add(
-                    player.getLocation().getDirection().multiply(0.45)), 1, org.bukkit.Color.WHITE);
+            Location eye = pending.anchor() == null ? player.getEyeLocation() : pending.anchor().clone();
+            player.getWorld().spawnParticle(Particle.FLASH, eye.add(eye.getDirection().multiply(0.45)), 1, org.bukkit.Color.WHITE);
         } catch (RuntimeException visualFailure) {
             plugin.getLogger().warning("No se pudo mostrar el efecto de cámara: "
                     + safeMessage(visualFailure));
         }
-        player.sendMessage("§eRevelando fotografía…");
+        player.sendMessage("§e正在冲洗照片…");
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             RenderResult result;
@@ -178,7 +182,7 @@ final class ServerCaptureService implements AutoCloseable {
             boolean print = settings.serverRendererGiveMap();
             World world = Bukkit.getWorld(worldId);
             boolean printed = print && world != null && cameras.deliverPrint(player, location, shot.photoId(),
-                    result.mapPixels(), playerName, "");
+                    result.mapPixels(), playerName, pending.anchor() == null ? "" : "金胡萝卜 · 好友合影");
             DeliveryResult status = DeliveryResult.of(print, printed, result.published(), result.delivery());
             if (player != null) player.sendMessage((status.success() ? "§a" : "§e") + status.message());
             plugin.getLogger().info("Render fotográfico de " + playerName + ": "
@@ -201,7 +205,7 @@ final class ServerCaptureService implements AutoCloseable {
         drain();
     }
 
-    private String policy(Player player) {
+    private String policy(Player player, boolean allowPublish) {
         if (!player.hasPermission("minemories.use")) {
             return "No tienes permiso para tomar fotografías.";
         }
@@ -211,7 +215,7 @@ final class ServerCaptureService implements AutoCloseable {
         if (settings.requireAuthMe() && !plugin.isAuthenticated(player)) {
             return "Inicia sesión antes de tomar fotografías.";
         }
-        if (settings.serverRendererPublish() && discord != null
+        if (allowPublish && settings.serverRendererPublish() && discord != null
                 && settings.requireDiscordLink() && plugin.discordId(player) == null) {
             return "Debes vincular tu cuenta mediante DiscordSRV antes de publicar.";
         }
@@ -247,7 +251,7 @@ final class ServerCaptureService implements AutoCloseable {
         scheduledPlayers.clear();
     }
 
-    private record PendingCapture(UUID playerId, UUID cameraId, long cameraRevision, PhotoProfile profile) {
+    private record PendingCapture(UUID playerId, UUID cameraId, long cameraRevision, PhotoProfile profile, Location anchor) {
     }
 
     private record RenderResult(boolean rendered, byte[] mapPixels, int imageBytes, long elapsedMillis,

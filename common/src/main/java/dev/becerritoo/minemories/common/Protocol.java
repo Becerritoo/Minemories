@@ -20,6 +20,18 @@ public final class Protocol {
     public static final int ALBUM_BEGIN = 7;
     public static final int ALBUM_CHUNK = 8;
     public static final int CAMERA_SHUTTER = 9;
+    public static final int VIEWFINDER = 10;
+
+    /** 非授权消息，只同步取景框倍率，不含会话令牌。 */
+    public static byte[] viewfinder(int mm) {
+        return new byte[]{VERSION, VIEWFINDER, (byte) mm};
+    }
+
+    public static int viewfinderMm(byte[] payload) {
+        if (payload.length != 3 || payload[0] != VERSION || payload[1] != VIEWFINDER) return 35;
+        int mm = Byte.toUnsignedInt(payload[2]);
+        return mm == 50 || mm == 85 || mm == 135 ? mm : 35;
+    }
     public static final int MAX_PACKET_BYTES = 32_768;
     /** 单个分片的数据上限，不含协议头。 */
     public static final int CHUNK_BYTES = 24 * 1024;

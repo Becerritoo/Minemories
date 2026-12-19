@@ -2,6 +2,23 @@
 
 [西班牙语原文及发布数据源](CHANGELOG.md) · [语义化版本](VERSIONING.md)。本页记录各版本当时的功能，不代表早期行为仍在当前版本沿用。
 
+## [2.2.0-review.1] - 2026-12-19
+
+**Golden Carrot 金胡萝卜摄影社 · 首个公开预览版**。面向 Minecraft Java 26.3、Java 25，协议 6。尚未实机联调，不是稳定版。
+
+- 生存合成相机、镜头、滤镜、胶卷和工作室器材；支持 24–200 mm 镜头选择、对焦、测光、白平衡和曝光控制。
+- Java 模组提供全屏电子取景器、直方图、高光预警和数码暗房。Paper 工作室支持实体布光、闪光回电、连拍、长曝光、双重曝光和 HDR 模拟。
+- 加入底片冲洗、相纸显影、作品档案、翻页相册与展览台。三脚架合影须先邀请好友并由对方同意，手持拍摄不受该过滤限制。
+- 加强相机身份校验、曝光结算和壁画交付恢复。工作室及固定机位照片不自动发布到 Discord。
+
+### 安装与反馈
+
+1. 升级前停服，备份世界及插件目录，特别是 `cameras.db`、WAL 和 `security.yml`。服务端需要 **CraftEngine 26.11**、本版 Paper JAR 和同版 `craftengine` ZIP；将 ZIP 解压至 `plugins/CraftEngine/resources/`。独立 `resource-pack` ZIP 不能替代 CE 包。
+2. Java 玩家按加载器选装 Fabric、Forge 或 NeoForge 中的一个同版 JAR。Geyser 玩家使用 CE 配套扩展和原版菜单；工作室使用服务端简化渲染，不是客户端光影截图。
+3. 执行 `/ce reload all` 和 `/minemories status` 检查资源与服务。输入 `/minemories` 打开摄影中心，`/minemories studio` 进入工作室，`/minemories consent` 处理合影邀请。
+
+[安装、配方与操作指南](https://github.com/GoldenCarrotMCS/Minemories/blob/v2.2.0-review.1/docs/GUIDE.md)
+
 ## [2.2.0-beta.1] - 2026-11-04
 
 - Paper、Fabric、Forge 和 NeoForge 初步支持 Minecraft Java 26.3。
@@ -52,6 +69,7 @@
 - Fabric 与 Paper 使用协议 5。Fabric 生成 256×256 放大源图，制图台使用一张照片和四张纸生成四张地图，拼成 2×2 壁画，各块可独立按原版机制复制。
 
 [2.1.0]: https://github.com/Becerritoo/Minemories/releases/tag/v2.1.0
+[2.2.0-review.1]: https://github.com/GoldenCarrotMCS/Minemories/releases/tag/v2.2.0-review.1
 [2.2.0-beta.1]: https://github.com/Becerritoo/Minemories/compare/v2.1.0...v2.2.0-beta.1
 [2.0.1]: https://github.com/Becerritoo/Minemories/releases/tag/v2.0.1
 [2.1.0-beta.2]: https://github.com/Becerritoo/Minemories/compare/v2.1.0-beta.1...v2.1.0-beta.2

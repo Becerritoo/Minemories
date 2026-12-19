@@ -8,7 +8,36 @@ permissions:
   contents: write
 
 jobs:
+  review:
+    if: contains(github.ref_name, '-review.')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: 发布已通过主线 CI 的 Review 预览版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^minemories_version=//p' gradle.properties)
+          test "$GITHUB_REF_NAME" = "v$version"
+          sha=$(git rev-parse HEAD)
+          run=$(gh run list --workflow ci.yml --branch main --event push --commit "$sha" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run" || { echo "::error::没有对应提交的成功主线 CI"; exit 1; }
+          gh run download "$run" --name "minemories-$sha" --dir dist
+          files=(minemories-{paper,fabric,forge,neoforge}-"$version".jar minemories-{craftengine,resource-pack}-"$version".zip)
+          awk -v heading="## [$version]" '/^## / { show = index($0, heading) == 1; next } show { print }' CHANGELOG.zh-CN.md > notes.md
+          test -s notes.md
+          echo "[GitHub Actions · CI]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run)" >> notes.md
+          cd dist
+          sha256sum "${files[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS --verify-tag --prerelease \
+            --title "Minemories · Golden Carrot $version" --notes-file ../notes.md
+
   release:
+    if: "!contains(github.ref_name, '-review.')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

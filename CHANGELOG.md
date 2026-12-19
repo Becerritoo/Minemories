@@ -2,6 +2,15 @@
 
 Este proyecto sigue [Semantic Versioning](https://semver.org/).
 
+## [2.2.0-review.1] - 2026-12-19
+
+Primera versión preliminar de Golden Carrot para Minecraft Java 26.3, Java 25 y protocolo 6. No es una versión estable y aún no se ha probado en un servidor de juego.
+
+- Añade cámaras, objetivos, filtros, películas y mobiliario de estudio mediante CraftEngine 26.11. Paper requiere el paquete de contenido de CraftEngine de esta misma versión.
+- Incorpora visor electrónico, enfoque, medición, balance de blancos y revelado digital en Java; iluminación de estudio, ráfagas, larga exposición, doble exposición y HDR simulados en Paper.
+- Incluye negativos, álbumes paginados, exposiciones y consentimiento para retratos de grupo con trípode. Refuerza la validación de cámaras y la recuperación de entregas.
+- Antes de actualizar, guarda una copia del mundo, `cameras.db` y `security.yml`. Consulta la [guía de instalación](docs/GUIDE.md).
+
 ## [2.2.0-beta.1] - 2026-11-04
 
 - Compatibilidad inicial con Minecraft Java 26.3 en Paper, Fabric, Forge y NeoForge.
@@ -100,6 +109,7 @@ Este proyecto sigue [Semantic Versioning](https://semver.org/).
 - Selección de canal por ID al publicar mediante el bot de DiscordSRV.
 
 [2.1.0]: https://github.com/Becerritoo/Minemories/releases/tag/v2.1.0
+[2.2.0-review.1]: https://github.com/GoldenCarrotMCS/Minemories/releases/tag/v2.2.0-review.1
 [2.2.0-beta.1]: https://github.com/Becerritoo/Minemories/compare/v2.1.0...v2.2.0-beta.1
 [2.0.1]: https://github.com/Becerritoo/Minemories/releases/tag/v2.0.1
 [2.1.0-beta.2]: https://github.com/Becerritoo/Minemories/compare/v2.1.0-beta.1...v2.1.0-beta.2

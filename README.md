@@ -8,7 +8,7 @@
 
 在 Minecraft 里合成相机，装上胶卷，把冒险中的瞬间印成一张能挂在墙上、能送给朋友的地图照片。也可以把照片拼成壁画，或分享到 Discord。
 
-本 Fork 当前源码：**2.2.0-beta.1 · Minecraft Java 26.3 · Java 25 · 协议 6**。这是构建目标，不是跨版本兼容保证。中文化面向文档、源码注释和配置说明，新增摄影面板使用中文，部分原界面仍沿用原文。
+本 Fork 当前源码：**2.2.0-review.1 · Minecraft Java 26.3 · Java 25 · 协议 6**。这是构建目标，不是跨版本兼容保证。中文化面向文档、源码注释和配置说明，新增摄影面板使用中文，部分原界面仍沿用原文。
 
 [摄影工坊](docs/GUIDE.md#摄影工坊)：合成四种 CE 滤镜，副手换镜，潜行右键调曝光或设置定时快门。Java 客户端提供[全屏电子取景器](docs/GUIDE.md#电子取景器)、高光预警及数码暗房。机背支持对焦、测光、白平衡与 24–200 mm 镜头选择；主手持照片输入 `/minemories info` 查看档案。
 
@@ -23,6 +23,8 @@
 |服务器|安装 CraftEngine 26.11、此分支的 Paper JAR 和 [CE 内容包](docs/GUIDE.md#craftengine)|相机、胶卷、地图、服务端场景渲染、可选 Discord 发布|
 |玩家希望拍下真实视角|按加载器选 **一个** Fabric、Forge 或 NeoForge 客户端 JAR 放入 `mods/`；Fabric 还需 Fabric API|预览、标题、本地 PNG、Instax 编辑器及可放大的实体相机照片|
 |玩家不装模组|服务器保留 Paper 代拍，由 CraftEngine 分发合并后的资源包|用已加载的场景近似成像，不含客户端光影或编辑界面。经 Geyser 接入的 Bedrock 客户端需另行验证|
+
+**金胡萝卜版下载：[Review 1 · 预发布](https://github.com/GoldenCarrotMCS/Minemories/releases/tag/v2.2.0-review.1)**。服务端请配套安装同一版本的 Paper JAR 与 CraftEngine 内容包；本版尚未实机联调。
 
 上游下载：[Hangar（Paper）](https://hangar.papermc.io/Becerritoo/Minemories) · [Modrinth](https://modrinth.com/project/minemories) · [GitHub Releases（含资源包和校验和）](https://github.com/Becerritoo/Minemories/releases)。下载前核对游戏版本、加载器及插件版本。
 

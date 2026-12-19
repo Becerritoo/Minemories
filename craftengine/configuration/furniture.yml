@@ -61,3 +61,131 @@ furniture:
             height: 1.45
             interactive: true
             invisible: true
+
+  minemories:studio_softbox:
+    settings:
+      item: minemories:studio_softbox
+      hit_times: 3
+      sounds:
+        break: minecraft:block.metal.break
+        place: minecraft:block.metal.place
+        hit: minecraft:block.metal.hit
+    loot:
+      pools:
+        - rolls: 1
+          entries:
+            - type: furniture_item
+              item: minemories:studio_softbox
+    variants:
+      ground:
+        elements:
+          - item: minemories:studio_softbox
+            display_transform: none
+            billboard: fixed
+            position: 0,0,0
+            translation: 0,0.5,0
+        hitboxes:
+          - type: interaction
+            can_use_item_on: true
+            blocks_building: true
+            position: 0,0,0
+            width: 1
+            height: 1.65
+            interactive: true
+            invisible: true
+
+  minemories:studio_spot:
+    settings:
+      item: minemories:studio_spot
+      hit_times: 3
+      sounds:
+        break: minecraft:block.metal.break
+        place: minecraft:block.metal.place
+        hit: minecraft:block.metal.hit
+    loot:
+      pools:
+        - rolls: 1
+          entries:
+            - type: furniture_item
+              item: minemories:studio_spot
+    variants:
+      ground:
+        elements:
+          - item: minemories:studio_spot
+            display_transform: none
+            billboard: fixed
+            position: 0,0,0
+            translation: 0,0.5,0
+        hitboxes:
+          - type: interaction
+            can_use_item_on: true
+            blocks_building: true
+            position: 0,0,0
+            width: 1
+            height: 1.65
+            interactive: true
+            invisible: true
+
+  minemories:studio_reflector:
+    settings:
+      item: minemories:studio_reflector
+      hit_times: 3
+      sounds:
+        break: minecraft:block.metal.break
+        place: minecraft:block.metal.place
+        hit: minecraft:block.metal.hit
+    loot:
+      pools:
+        - rolls: 1
+          entries:
+            - type: furniture_item
+              item: minemories:studio_reflector
+    variants:
+      ground:
+        elements:
+          - item: minemories:studio_reflector
+            display_transform: none
+            billboard: fixed
+            position: 0,0,0
+            translation: 0,0.5,0
+        hitboxes:
+          - type: interaction
+            can_use_item_on: true
+            blocks_building: true
+            position: 0,0,0
+            width: 1
+            height: 1.65
+            interactive: true
+            invisible: true
+
+  minemories:studio_wall:
+    settings:
+      item: minemories:studio_wall
+      hit_times: 3
+      sounds:
+        break: minecraft:block.metal.break
+        place: minecraft:block.metal.place
+        hit: minecraft:block.metal.hit
+    loot:
+      pools:
+        - rolls: 1
+          entries:
+            - type: furniture_item
+              item: minemories:studio_wall
+    variants:
+      ground:
+        elements:
+          - item: minemories:studio_wall
+            display_transform: none
+            billboard: fixed
+            position: 0,0,0
+            translation: 0,0.5,0
+        hitboxes:
+          - type: interaction
+            can_use_item_on: true
+            blocks_building: true
+            position: 0,0,0
+            width: 1
+            height: 1.65
+            interactive: true
+            invisible: true

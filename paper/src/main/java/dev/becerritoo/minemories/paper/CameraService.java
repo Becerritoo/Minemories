@@ -65,10 +65,13 @@ final class CameraService implements Listener, AutoCloseable {
     CameraItems items() { return items; }
     private static final Map<FilmStock, Material> EMULSIONS = Map.of(FilmStock.DAYLIGHT, Material.SUNFLOWER,
             FilmStock.PORTRAIT, Material.GOLDEN_CARROT, FilmStock.MONO, Material.AMETHYST_SHARD);
-    private static final List<String> STUDIO_RECIPES = List.of("studio_darkroom", "studio_album", "studio_remote");
+    private static final List<String> STUDIO_RECIPES = java.util.stream.Stream.concat(
+            java.util.stream.Stream.of("studio_darkroom", "studio_album", "studio_remote"),
+            java.util.Arrays.stream(CameraItems.Gear.values()).filter(g -> g.ingredient != null).map(g -> g.id)).toList();
     private final CameraPanel panel;
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> timers = new java.util.HashMap<>();
-    private static final Map<Integer, Material> GLASS = Map.of(50, Material.AMETHYST_SHARD,
+    private static final Map<Integer, Material> GLASS = Map.of(24, Material.QUARTZ, 100, Material.ECHO_SHARD,
+            50, Material.AMETHYST_SHARD,
             85, Material.GOLDEN_CARROT, 135, Material.DIAMOND, 200, Material.NETHERITE_SCRAP);
     private static final Map<PhotoProfile.Lens, Material> TINTS = Map.of(
             PhotoProfile.Lens.AMBER, Material.HONEYCOMB, PhotoProfile.Lens.SILVER, Material.IRON_INGOT,
@@ -215,6 +218,17 @@ final class CameraService implements Listener, AutoCloseable {
         remote.setIngredient('R', Material.REDSTONE);
         remote.setIngredient('I', Material.IRON_INGOT);
         Bukkit.addRecipe(remote);
+        for (var gear : CameraItems.Gear.values()) {
+            if (gear.ingredient == null) continue;
+            ShapedRecipe kit = new ShapedRecipe(key(gear.id), items.gear(gear).clone());
+            kit.shape("CGC", "RAR", " I ");
+            kit.setIngredient('C', Material.COPPER_INGOT);
+            kit.setIngredient('G', gear == CameraItems.Gear.ZOOM ? Material.SPYGLASS : Material.GLASS);
+            kit.setIngredient('R', Material.REDSTONE);
+            kit.setIngredient('A', gear.ingredient);
+            kit.setIngredient('I', Material.IRON_INGOT);
+            Bukkit.addRecipe(kit);
+        }
         GLASS.forEach((mm, glass) -> {
             ShapedRecipe prime = new ShapedRecipe(key("prime_" + mm), items.primes().get(mm).clone());
             prime.shape("CGC", "ASA", "CGC");
@@ -785,6 +799,33 @@ final class CameraService implements Listener, AutoCloseable {
 
     boolean isRoll(ItemStack item) { return KIND_ROLL.equals(kind(item)); }
 
+    PhotoProfile studioProfile(Player player, UUID camera) {
+        return focus(player, panel.profile(player, items, store.nextStock(camera)), player.getEyeLocation(), -1);
+    }
+
+    boolean equipped(Player player, PhotoProfile profile) {
+        int mm = profile.optics().mm();
+        return (mm == 35 || items.carries(player, items.lensFor(mm)))
+                && (profile.lens() == PhotoProfile.Lens.CLEAR || items.carries(player, items.lenses().get(profile.lens())));
+    }
+
+    void fireStudio(Player player, StudioMode mode, int power) {
+        var settings = plugin.settings();
+        var check = validateCamera(player.getInventory().getItemInMainHand());
+        if (!check.valid() || !settings.serverRendererEnabled() || !settings.serverRendererGiveMap() || settings.useClientRenderer()) {
+            player.sendMessage("§e请主手持已登记的相机。工作室需要服务器允许代拍与地图打印。");
+            return;
+        }
+        var camera = check.record();
+        if (!cameraReady(player, camera)) return;
+        if (store.remainingExposures(camera.id()) < mode.prints() || camera.maxDamage() - camera.damage() < mode.prints()) {
+            player.sendMessage("§e余片或耐久不足，需要至少 " + mode.prints() + " 张与对应耐久。");
+            return;
+        }
+        aiming.remove(player.getUniqueId());
+        plugin.requestStudio(player, camera, studioProfile(player, camera.id()), mode, power);
+    }
+
     void fireRemote(Player player, UUID stand, Location anchor) {
         var check = validateCamera(player.getInventory().getItemInMainHand());
         if (!check.valid() || !validTripod(player, anchor, stand)) {
@@ -1047,6 +1088,11 @@ final class CameraService implements Listener, AutoCloseable {
         if (!check.valid() || !check.record().id().equals(session.cameraId())
                 || check.record().revision() != session.cameraRevision()) return Optional.empty();
         return Optional.of(session);
+    }
+
+    boolean stillHeld(Player player, UUID id, long revision) {
+        var check = validateCamera(player.getInventory().getItemInMainHand());
+        return check.valid() && check.record().id().equals(id) && check.record().revision() == revision;
     }
 
     Optional<CaptureReservation> reserveDirect(Player player, UUID cameraId, long cameraRevision) {

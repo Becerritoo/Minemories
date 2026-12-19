@@ -1,5 +1,6 @@
 package dev.becerritoo.minemories.paper;
 
+import dev.becerritoo.minemories.paper.CameraItems.Gear;
 import net.momirealms.craftengine.bukkit.api.CraftEngineFurniture;
 import net.momirealms.craftengine.bukkit.api.event.FurnitureInteractEvent;
 import net.momirealms.craftengine.bukkit.entity.furniture.BukkitFurniture;
@@ -27,6 +28,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.HashMap;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,7 +53,7 @@ final class Studio implements Listener {
         negativeKey = new NamespacedKey(plugin, "negative_id");
     }
 
-    private static final class Menu implements InventoryHolder {
+    static final class Menu implements InventoryHolder {
         final Inventory inventory;
         final Map<Integer, Runnable> actions = new HashMap<>();
         boolean pending;
@@ -106,6 +108,7 @@ final class Studio implements Listener {
         menu.button(14, icon(items.darkroom(), "暗房指南", "放置暗房工作台后，与设备交互", "冲洗底片或将照片放大为壁画"),
                 () -> player.sendMessage("§7在暗房工作台选择底片，消耗 1 张普通纸冲洗。放大照片需消耗原片与 4、9 或 16 张普通纸。"));
         menu.button(16, icon(items.remote(), "无线快门", "先与已放置的三脚架配对", "携带快门，主手持相机，仅在游戏内交付"), () -> shutter(player));
+        menu.button(24, icon(items.gear(Gear.DRIVE), "摄影工作室", "布光、多帧快门与好友邀请"), () -> workshop(player));
         menu.button(20, icon(items.focusDial(), "拍摄档案", "主手持照片，查看快门参数与原片编号"), () -> details(player));
         menu.button(22, icon(Material.INK_SAC, "照片题赠", "主手持单张照片，消耗 1 个普通墨囊"),
                 () -> player.sendMessage("§7输入 /minemories note <留言> 为照片题赠。签名后无法更改，请先确认内容。"));
@@ -114,7 +117,10 @@ final class Studio implements Listener {
 
     void details(Player player) {
         if (!cameras.allowPanel(player)) return;
-        var item = player.getInventory().getItemInMainHand();
+        details(player, player.getInventory().getItemInMainHand());
+    }
+
+    private void details(Player player, ItemStack item) {
         var print = cameras.print(item).orElse(null);
         if (print == null) {
             player.sendMessage("§e请主手持一张已登记的照片。");
@@ -188,7 +194,9 @@ final class Studio implements Listener {
         return valid;
     }
 
-    void album(Player player) {
+    void album(Player player) { album(player, 0); }
+
+    private void album(Player player, int section) {
         if (!cameras.allowPanel(player)) return;
         ItemStack held = player.getInventory().getItemInMainHand();
         if (held.getAmount() != 1 || !CameraItems.matches(held, cameras.items().album())) {
@@ -201,12 +209,18 @@ final class Studio implements Listener {
         }
         UUID album = id(held, albumKey);
         List<CameraStore.Page> pages = store.pages(album);
-        Menu menu = new Menu(45, "摄影相册 · " + pages.size() + " / 27");
+        Menu menu = new Menu(27, "摄影相册 · " + (section + 1) + "/3 · 已收藏 " + pages.size() + "/27");
         menu.inventory.setItem(4, icon(Material.BOOK, "单击空位收藏，单击照片取出", "相册可转赠，持有者可以取出照片"));
         String[] sections = {"好友合照", "旅行记录", "服务器纪念"};
-        for (int i = 0; i < 27; i++) {
+        for (int step : List.of(-1, 1)) {
+            int next = Math.floorMod(section + step, 3);
+            menu.button(22 + step * 4, icon(Material.ARROW, (step < 0 ? "上一页 · " : "下一页 · ") + sections[next]), () -> {
+                if (holds(player, album)) album(player, next);
+            });
+        }
+        for (int i = section * 9; i < section * 9 + 9; i++) {
             int page = i;
-            menu.button(i + 9, icon(Material.PAPER, sections[i / 9] + " · " + (i % 9 + 1), "选择一张照片收藏"), () -> {
+            menu.button(i % 9 + 9, icon(Material.PAPER, sections[i / 9] + " · " + (i % 9 + 1), "选择一张照片收藏"), () -> {
                 if (!holds(player, album)) return;
                 select(player, "收藏 · " + sections[page / 9], this::original, slot -> {
                     if (!holds(player, album)) return;
@@ -217,13 +231,14 @@ final class Studio implements Listener {
                         return;
                     }
                     player.getInventory().setItem(slot, null);
-                    album(player);
+                    album(player, section);
                 });
             });
         }
         for (var page : pages) {
+            if (page.slot() / 9 != section) continue;
             ItemStack photo = ItemStack.deserializeBytes(page.item());
-            menu.button(9 + page.slot(), photo.clone(), () -> {
+            menu.button(9 + page.slot() % 9, photo.clone(), () -> {
                 if (!holds(player, album)) return;
                 int free = player.getInventory().firstEmpty();
                 if (free < 0) {
@@ -232,10 +247,10 @@ final class Studio implements Listener {
                 }
                 if (store.removePage(album, page)) player.getInventory().setItem(free, photo);
                 else player.sendMessage("§e该页已变更，请重新选择。");
-                album(player);
+                album(player, section);
             });
         }
-        menu.button(40, icon(Material.ARROW, "返回摄影中心"), () -> home(player));
+        menu.button(22, icon(Material.ARROW, "返回摄影中心"), () -> home(player));
         player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 0.6f, 1.0f);
         player.openInventory(menu.inventory);
     }
@@ -257,11 +272,14 @@ final class Studio implements Listener {
         if (event.hand() != InteractionHand.MAIN_HAND) return;
         BukkitFurniture furniture = event.furniture();
         String type = furniture.id().toString();
-        if (!type.equals("minemories:tripod") && !type.equals("minemories:studio_darkroom")) return;
+        if (!type.equals("minemories:tripod") && !type.equals("minemories:studio_darkroom")
+                && lamp(type) == null && !type.equals("minemories:studio_wall")) return;
         event.setCancelled(true);
         Player player = event.player();
         if (!cameras.allowPanel(player) || !near(player, furniture)) return;
         if (type.equals("minemories:tripod")) tripod(player, furniture);
+        else if (lamp(type) != null) lighting(player, furniture, lamp(type));
+        else if (type.equals("minemories:studio_wall")) wall(player, furniture);
         else darkroom(player, furniture);
     }
 
@@ -340,6 +358,178 @@ final class Studio implements Listener {
         }
     }
 
+    private final Map<UUID, Integer> flash = new HashMap<>();
+    private final Map<UUID, Long> recharge = new HashMap<>();
+    private final GroupInvitations invitations = new GroupInvitations();
+    private final Map<UUID, Long> lastInvite = new HashMap<>();
+
+    void workshop(Player player) {
+        if (!cameras.allowPanel(player)) return;
+        var items = cameras.items();
+        UUID id = player.getUniqueId();
+        int power = flash.getOrDefault(id, 0);
+        Menu menu = new Menu(36, "Golden Carrot · 工作室快门");
+        menu.inventory.setItem(4, icon(items.gear(Gear.BACK), "服务端成像 · 不自动发布",
+                "沿当前视线拍摄，请保持手持相机", "12 格内的棚灯自动参与布光 · 闪光仅首帧", "手持拍摄可拍到路人，合影请用三脚架"));
+        for (StudioMode mode : StudioMode.values()) {
+            String hint = switch (mode) {
+                case SINGLE -> "使用棚灯和机顶闪光灯";
+                case BURST -> "逐张曝光与交付 · 中途换机即停止";
+                case LONG -> "约 1 秒采样 · 稳住视角捕捉运动轨迹";
+                case DOUBLE -> "间隔约 2 秒 · 第二次曝光前可重新构图";
+                case HDR -> "−2 / 0 / +2 EV · 请保持画面稳定";
+            };
+            menu.button(11 + mode.ordinal(), icon(items.gear(Gear.DRIVE), mode.label, hint,
+                    mode.frames + " 帧 · 消耗 " + mode.prints() + " 张 · 输出 " + mode.prints() + " 张相纸或底片"),
+                    () -> cameras.fireStudio(player, mode, power));
+        }
+        long wait = recharge.getOrDefault(id, 0L) - System.currentTimeMillis();
+        menu.button(19, icon(items.gear(Gear.FLASH), "机顶闪光 · " + (power == 0 ? "关闭" : power + "/4"),
+                "点击循环：关闭 / ¼ / ½ / 全功率", wait > 0 ? "回电中 · " + (wait + 999) / 1000 + " s" : "已就绪 · 携带闪光灯使用"), () -> {
+            flash.put(id, switch (power) { case 0 -> 1; case 1 -> 2; case 2 -> 4; default -> 0; });
+            workshop(player);
+        });
+        menu.button(21, icon(items.tripod(), "邀请附近好友", "仅限下一次三脚架合影 · 60 秒内有效"), () -> invite(player));
+        menu.button(23, icon(Material.WRITABLE_BOOK, "合影邀请 · 确认或撤回", "仅固定机位过滤未同意的玩家"), () -> respond(player));
+        menu.button(25, icon(items.remote(), "无线合影", "需已配对的三脚架 · 只收录已同意好友"), () -> shutter(player));
+        menu.button(31, icon(items.camera(), "返回机背 · 十秒合影"), () -> cameras.openPanel(player));
+        player.openInventory(menu.inventory);
+    }
+
+    boolean flashReady(Player player, int power) {
+        return power == 0 || (cameras.items().carries(player, cameras.items().gear(Gear.FLASH))
+                && recharge.getOrDefault(player.getUniqueId(), 0L) <= System.currentTimeMillis());
+    }
+
+    private static boolean nearby(Player host, Player guest) {
+        return host != null && guest != null && host != guest && host.isOnline() && guest.isOnline()
+                && guest.getWorld() == host.getWorld() && guest.getLocation().distanceSquared(host.getLocation()) <= 144
+                && host.canSee(guest) && guest.canSee(host) && !guest.isInvisible()
+                && guest.getGameMode() != org.bukkit.GameMode.SPECTATOR;
+    }
+
+    private void invite(Player host) {
+        Menu menu = new Menu(54, "三脚架合影 · 选择 12 格内的好友");
+        int slot = 0;
+        for (Player guest : host.getWorld().getPlayers()) {
+            if (slot == 54 || !nearby(host, guest)) continue;
+            menu.button(slot++, icon(Material.PLAYER_HEAD, guest.getName(), "邀请参与下一次固定机位合影"), () -> {
+                if (!nearby(host, guest)) return;
+                long now = System.currentTimeMillis();
+                if (lastInvite.getOrDefault(host.getUniqueId(), 0L) + 2000 > now
+                        || !invitations.invite(host.getUniqueId(), guest.getUniqueId(), now)) {
+                    host.sendMessage("§e对方已有邀请或操作过快，请稍后再试。");
+                    return;
+                }
+                lastInvite.put(host.getUniqueId(), now);
+                host.sendMessage("§a已邀请 " + guest.getName() + "，请等待确认。");
+                guest.sendMessage("§6" + host.getName() + " 邀请你合影。60 秒内使用 /minemories consent 同意或拒绝，默认不入镜。");
+            });
+        }
+        if (slot == 0) menu.inventory.setItem(22, icon(Material.PAPER, "附近暂无可邀请的玩家"));
+        host.openInventory(menu.inventory);
+    }
+
+    void respond(Player guest) {
+        if (!cameras.allowPanel(guest)) return;
+        UUID id = guest.getUniqueId();
+        var invitation = invitations.current(id, System.currentTimeMillis());
+        if (invitation == null) {
+            guest.sendMessage("§7没有有效的合影邀请。");
+            return;
+        }
+        var host = Bukkit.getPlayer(invitation.host());
+        if (host == null) return;
+        Menu menu = new Menu(27, "合影确认 · " + host.getName());
+        menu.inventory.setItem(13, icon(Material.PAPER, "仅下一次固定机位合影", "作品交给摄影师，可转赠或公开展示",
+                "不会自动发布到 Discord", "不限制普通拍照和游戏截图"));
+        menu.button(11, icon(Material.RED_DYE, invitation.accepted() ? "撤回同意" : "拒绝"), () -> {
+            if (invitations.decline(id, invitation)) {
+                guest.sendMessage("§7已退出本次合影。");
+                host.sendMessage("§7" + guest.getName() + " 已退出合影。");
+            } else guest.sendMessage("§e邀请已失效或合影已曝光。");
+        });
+        if (!invitation.accepted()) menu.button(15, icon(Material.LIME_DYE, "同意入镜一次"), () -> {
+            if (!nearby(host, guest) || !invitations.accept(id, invitation, System.currentTimeMillis())) {
+                guest.sendMessage("§e邀请已失效或距离过远。");
+                return;
+            }
+            guest.sendMessage("§a已同意。曝光前可用 /minemories consent 撤回。");
+            host.sendMessage("§a" + guest.getName() + " 已同意合影。");
+        });
+        guest.openInventory(menu.inventory);
+    }
+
+    Set<UUID> consumeGuests(Player host) {
+        Set<UUID> guests = invitations.consume(host.getUniqueId(), System.currentTimeMillis());
+        guests.removeIf(id -> !nearby(host, Bukkit.getPlayer(id)));
+        return guests;
+    }
+
+    private static Gear lamp(String id) {
+        return switch (id) {
+            case "minemories:studio_softbox" -> Gear.SOFT;
+            case "minemories:studio_spot" -> Gear.SPOT;
+            case "minemories:studio_reflector" -> Gear.REFLECT;
+            default -> null;
+        };
+    }
+
+    private static ServerSceneRenderer.Light light(Location origin, double cone, double power) {
+        var dir = origin.getDirection();
+        return new ServerSceneRenderer.Light(new ServerSceneRenderer.Vec(origin.getX(), origin.getY(), origin.getZ()),
+                new ServerSceneRenderer.Vec(dir.getX(), dir.getY(), dir.getZ()), cone, power);
+    }
+
+    List<ServerSceneRenderer.Light> lights(Player player, Location anchor, int power) {
+        Location eye = anchor == null ? player.getEyeLocation() : anchor;
+        var result = new java.util.ArrayList<ServerSceneRenderer.Light>();
+        if (power > 0) {
+            result.add(light(eye, 0.1, power * 0.85));
+            recharge.put(player.getUniqueId(), System.currentTimeMillis() + power * 1000L);
+        }
+        for (var entity : eye.getWorld().getNearbyEntities(eye, 12, 12, 12)) {
+            if (result.size() >= 12) break;
+            var device = CraftEngineFurniture.getLoadedFurnitureByMetaEntity(entity);
+            if (device == null || !device.isValid() || device.isMoving()) continue;
+            Gear gear = lamp(device.id().toString());
+            if (gear == null || device.location().distanceSquared(eye) > 144) continue;
+            var origin = device.location().clone().add(0, 1.25, 0);
+            if (gear == Gear.SPOT) result.add(light(origin, 0.91, 2.4));
+            else if (gear == Gear.SOFT) result.add(light(origin, -0.3, 0.95));
+            else result.add(light(origin, 0, 0.65 * origin.getBlock().getLightLevel() / 15.0));
+        }
+        return List.copyOf(result);
+    }
+
+    private void lighting(Player player, BukkitFurniture device, Gear gear) {
+        Menu menu = new Menu(27, "摄影棚 · 调整布光");
+        menu.button(10, icon(Material.ARROW, "向左转 15°"), () -> rotate(player, device, -15));
+        menu.button(16, icon(Material.ARROW, "向右转 15°"), () -> rotate(player, device, 15));
+        menu.button(13, icon(cameras.items().gear(gear), "方向 · " + Math.round(device.location().getYaw()) + "°",
+                "工作室快门与三脚架自动使用 12 格内灯具", "反光板随环境光变化 · 点击进入工作室"), () -> workshop(player));
+        player.openInventory(menu.inventory);
+    }
+
+    /** 只读取原版展示框，不生成副本实体或托管玩家作品。 */
+    private void wall(Player player, BukkitFurniture device) {
+        Menu menu = new Menu(54, "作品墙 · 展览目录");
+        int slot = 0;
+        for (var entity : device.location().getWorld().getNearbyEntities(device.location(), 5, 5, 5)) {
+            if (slot >= 45) break;
+            if (!(entity instanceof org.bukkit.entity.ItemFrame frame) || !player.canSee(frame)
+                    || !player.hasLineOfSight(frame) || !original(frame.getItem())) continue;
+            var item = frame.getItem().clone();
+            menu.button(slot++, item.clone(), () -> {
+                if (near(player, device) && frame.isValid() && player.canSee(frame) && player.hasLineOfSight(frame)
+                        && item.equals(frame.getItem())) details(player, item);
+            });
+        }
+        menu.inventory.setItem(49, icon(Material.ITEM_FRAME, "展出作品 · " + slot,
+                "在展台周围 5 格内的展示框挂上单张照片", "点击可见作品查看档案 · 取回请操作原展示框"));
+        player.openInventory(menu.inventory);
+    }
+
     private void tripod(Player player, BukkitFurniture device) {
         Menu menu = new Menu(27, "三脚架 · 调整机位");
         menu.button(10, icon(Material.ARROW, "向左转 15°"), () -> rotate(player, device, -15));
@@ -365,8 +555,8 @@ final class Studio implements Listener {
             if (!plugin.isEnabled()) return;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (!player.isOnline() || plugin.cameras() != cameras) return;
-                if (error != null || !Boolean.TRUE.equals(moved)) player.sendMessage("§e未能旋转三脚架，请重新操作。");
-                else player.sendActionBar(net.kyori.adventure.text.Component.text("三脚架方向：" + Math.round(target.yRot) + "°"));
+                if (error != null || !Boolean.TRUE.equals(moved)) player.sendMessage("§e未能旋转设备，请重新操作。");
+                else player.sendActionBar(net.kyori.adventure.text.Component.text("设备方向：" + Math.round(target.yRot) + "°"));
             });
         });
     }
@@ -396,7 +586,14 @@ final class Studio implements Listener {
     }
 
     @EventHandler
-    public void quit(PlayerQuitEvent event) { pairs.remove(event.getPlayer().getUniqueId()); }
+    public void quit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        pairs.remove(id);
+        flash.remove(id);
+        recharge.entrySet().removeIf(entry -> entry.getValue() <= System.currentTimeMillis());
+        lastInvite.remove(id);
+        invitations.quit(id);
+    }
 
     void close() {
         for (Player player : Bukkit.getOnlinePlayers()) {

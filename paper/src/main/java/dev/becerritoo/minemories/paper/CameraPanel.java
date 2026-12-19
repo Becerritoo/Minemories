@@ -4,6 +4,7 @@ import dev.becerritoo.minemories.common.CaptureSettings;
 import dev.becerritoo.minemories.common.CaptureSettings.Focus;
 import dev.becerritoo.minemories.common.CaptureSettings.Meter;
 import dev.becerritoo.minemories.common.FilmStock;
+import dev.becerritoo.minemories.paper.CameraItems.Gear;
 import dev.becerritoo.minemories.common.Optics;
 import dev.becerritoo.minemories.common.PhotoProfile;
 import dev.becerritoo.minemories.common.PhotoProfile.Lens;
@@ -33,7 +34,8 @@ final class CameraPanel implements Listener {
 
     CameraPanel(MinemoriesPlugin plugin) { this.plugin = plugin; }
 
-    private static final int[] RANGES = {5, 10, 20, 50, 100, 200, 0};
+    private static final List<Integer> FOCALS = List.of(24, 28, 35, 40, 50, 55, 70, 85, 100, 135, 200);
+    private static final int[] RANGES = {5, 10, 20, 50, 100, 200, 0, 2, 3};
     private static final class Dials {
         int kelvin = 5500, range = 3;
         Focus focus = Focus.AFC;
@@ -66,7 +68,8 @@ final class CameraPanel implements Listener {
 
     PhotoProfile profile(Player player, CameraItems items, FilmStock stock) {
         Dials d = dials(player);
-        if (d.mm != 35 && !items.carries(player, items.primes().get(d.mm))) d.mm = 35;
+        if (d.mm != 35 && !items.carries(player, items.lensFor(d.mm))) d.mm = 35;
+        if (d.mm != 100 && d.range >= 7) d.range = 0;
         if (d.filter != Lens.CLEAR && !items.carries(player, items.lenses().get(d.filter))) d.filter = Lens.CLEAR;
         Lens hand = items.lens(player.getInventory().getItemInOffHand());
         return new PhotoProfile(hand == Lens.CLEAR ? d.filter : hand, d.ev, d.warmth, d.grain, d.vignette,
@@ -80,7 +83,7 @@ final class CameraPanel implements Listener {
         Panel panel = new Panel(camera, items, stock);
         int light = player.getEyeLocation().getBlock().getLightLevel();
         panel.menu.setItem(2, icon(Material.MAP, "余片 · " + exposures + " 张", "耐久 " + (camera.maxDamage() - camera.damage())));
-        panel.menu.setItem(4, icon(Material.GOLDEN_CARROT, "金胡萝卜摄影社", "单击切换，设置保留至离线", "镜头与滤镜只需随身携带"));
+        panel.menu.setItem(4, icon(items.gear(Gear.BACK), "金胡萝卜 · 器材管理", "单击切换，设置保留至离线", "镜头与滤镜只需随身携带"));
         panel.menu.setItem(6, icon(Material.DAYLIGHT_DETECTOR, "环境亮度 · " + light + "/15",
                 light < 6 ? "弱光 · 尝试 +1 EV" : light > 13 ? "强光 · 尝试 -0.5 EV" : "柔光 · 尝试 0 EV"));
         panel.menu.setItem(31, exposures == 0 ? icon(Material.PAPER, "尚未装卷")
@@ -89,11 +92,12 @@ final class CameraPanel implements Listener {
                 ? "交付即时相纸，约 8 秒完成显影" : "每张交付一张底片，请前往暗房冲洗"));
         panel.menu.setItem(36, icon(Material.PAPER, "装卷", "选择背包中的胶卷"));
         panel.menu.setItem(37, icon(Material.HOPPER, "退卷", "取出最后装入的胶卷"));
-        panel.menu.setItem(38, icon(items.remote(), "无线快门", "触发已配对的三脚架 · 仅游戏内交付"));
+        panel.menu.setItem(38, icon(items.remote(), "无线快门", "触发已配对的三脚架 · 仅游戏内交付", "合影前请在工作室邀请好友"));
         panel.menu.setItem(39, icon(Material.REDSTONE, "重置参数"));
         panel.menu.setItem(40, icon(Material.LIME_DYE, "返回取景"));
+        panel.menu.setItem(41, icon(items.gear(Gear.DRIVE), "工作室快门", "布光、连拍、合成与合影邀请 · 仅游戏内"));
         panel.menu.setItem(42, icon(items.camera(), "快门", "沿当前视线拍摄", "倒计时开始后请松开潜行", plugin.settings().serverRendererPublish() ? "普通代拍可能同步至 Discord" : "普通代拍不自动发布"));
-        panel.menu.setItem(44, icon(items.tripod(), "好友合影 · 10 秒", "携带三脚架，固定此刻的视角", "松开潜行，走到镜头前，保持手持相机", "仅游戏内交付，不发布至 Discord"));
+        panel.menu.setItem(44, icon(items.tripod(), "好友合影 · 10 秒", "携带三脚架，固定此刻的视角", "工作室邀请 · 仅已同意的好友可入镜", "松开潜行，走到镜头前，保持手持相机", "仅游戏内交付，不发布至 Discord"));
         draw(player, panel);
         player.openInventory(panel.menu);
     }
@@ -104,7 +108,7 @@ final class CameraPanel implements Listener {
         Dials d = dials(player);
         PhotoProfile look = profile(player, items, panel.stock);
         Optics o = look.optics();
-        menu.setItem(10, icon(items.primes().getOrDefault(d.mm, items.camera()), "定焦 · " + d.mm + " mm", "轻触切换背包镜头 · 内置 35 mm"));
+        menu.setItem(10, icon(items.lensFor(d.mm), "镜头 · " + d.mm + " mm", "轻触切换背包镜头 · 内置 35 mm"));
         menu.setItem(11, icon(items.lenses().getOrDefault(look.lens(), new ItemStack(Material.GLASS)),
                 "滤镜 · " + look.lens().title, "轻触切换背包滤镜 · 副手优先"));
         menu.setItem(12, icon(Material.COMPASS, "模式 · " + d.mode, "AUTO 自动 / A 光圈优先", "S 快门优先 / M 手动"));
@@ -125,6 +129,35 @@ final class CameraPanel implements Listener {
         menu.setItem(34, icon(items.balanceDial(), "白平衡 · " + d.kelvin + " K",
                 "2000–10000 K · 每次 500 K", "低色温偏冷，高色温偏暖，5500 K 为中性"));
         menu.setItem(24, icon(Material.SPYGLASS, "相对曝光 · " + (o.stops() + d.ev / 2.0) + " EV", "参考 F4  1/125  ISO 100", "超出 ±6 EV 按极值冲洗"));
+    }
+
+    private void equipment(Player player, CameraService owner) {
+        if (!owner.allowPanel(player)) return;
+        var menu = new Studio.Menu(45, "GC · 器材管理 / 选择焦段与滤镜");
+        var items = owner.items();
+        int slot = 0;
+        for (int mm : FOCALS) {
+            ItemStack lens = items.lensFor(mm);
+            boolean present = mm == 35 || items.carries(player, lens);
+            String type = mm == 35 ? "内置" : mm == 100 ? "微距 · MF 0.2 m" : mm == 24 ? "广角"
+                    : items.primes().containsKey(mm) ? "定焦" : "28–70 变焦";
+            menu.button(slot++, icon(lens, mm + " mm · " + type, present ? "点击装配" : "§8未携带"), () -> {
+                if (mm == 35 || items.carries(player, lens)) dials(player).mm = mm;
+                else player.sendMessage("§e请先携带这支镜头。");
+                owner.openPanel(player);
+            });
+        }
+        for (Lens filter : Lens.values()) {
+            ItemStack glass = items.lenses().getOrDefault(filter, new ItemStack(Material.GLASS));
+            menu.button(18 + filter.ordinal(), icon(glass, filter.title,
+                    filter == Lens.CLEAR || items.carries(player, glass) ? "点击装配 · 副手优先" : "§8未携带"), () -> {
+                if (filter == Lens.CLEAR || items.carries(player, glass)) dials(player).filter = filter;
+                else player.sendMessage("§e请先携带这片滤镜。");
+                owner.openPanel(player);
+            });
+        }
+        menu.button(40, icon(items.gear(Gear.BACK), "返回机背"), () -> owner.openPanel(player));
+        player.openInventory(menu.inventory);
     }
 
     static ItemStack icon(Material material, String name, String... lines) {
@@ -151,11 +184,11 @@ final class CameraPanel implements Listener {
         int slot = event.getRawSlot();
         switch (slot) {
             case 10 -> {
-                List<Integer> choices = List.of(35, 50, 85, 135, 200);
+                List<Integer> choices = FOCALS;
                 do {
                     d.mm = choices.get(Math.floorMod(choices.indexOf(d.mm) + step, choices.size()));
-                } while (d.mm != 35 && !panel.items.carries(player, panel.items.primes().get(d.mm)));
-                if (d.mm == 35) player.sendMessage("§7内置 35 mm · 将 50 / 85 / 135 / 200 mm 定焦镜头放入背包即可切换。");
+                } while (d.mm != 35 && !panel.items.carries(player, panel.items.lensFor(d.mm)));
+                if (d.mm == 35) player.sendMessage("§7内置 35 mm · 在器材管理中查看随身镜头与可用焦段。");
             }
             case 11 -> {
                 if (panel.items.lens(player.getInventory().getItemInOffHand()) != Lens.CLEAR) {
@@ -199,19 +232,21 @@ final class CameraPanel implements Listener {
             case 28 -> d.focus = Focus.values()[Math.floorMod(d.focus.ordinal() + step, Focus.values().length)];
             case 29 -> {
                 d.focus = Focus.MF;
-                d.range = Math.floorMod(d.range + step, RANGES.length);
+                d.range = Math.floorMod(d.range + step, d.mm == 100 ? RANGES.length : 7);
             }
             case 33 -> d.meter = Meter.values()[Math.floorMod(d.meter.ordinal() + step, Meter.values().length)];
             case 34 -> d.kelvin = 2000 + 500 * Math.floorMod((d.kelvin - 2000) / 500 + step, 17);
             case 39 -> settings.put(player.getUniqueId(), new Dials());
-            case 36, 37, 38, 40, 42, 44 -> {
+            case 4, 36, 37, 38, 40, 41, 42, 44 -> {
                 panel.pending = true;
                 CameraService owner = plugin.cameras();
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline() || owner == null || plugin.cameras() != owner
                             || player.getOpenInventory().getTopInventory().getHolder() != panel) return;
                     player.closeInventory();
-                    if (slot == 38) owner.studio.shutter(player);
+                    if (slot == 4) equipment(player, owner);
+                    else if (slot == 41) owner.studio.workshop(player);
+                    else if (slot == 38) owner.studio.shutter(player);
                     else if (slot != 40) owner.panelAction(player, panel.camera, switch (slot) {
                         case 36 -> Action.LOAD;
                         case 37 -> Action.UNLOAD;

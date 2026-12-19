@@ -21,12 +21,17 @@ final class UploadRateLimiter {
     }
 
     synchronized Result acquire(UUID playerId, boolean bypassCooldown, int cooldownSeconds, int globalPerMinute) {
+        return acquire(playerId, bypassCooldown, cooldownSeconds, globalPerMinute, 1);
+    }
+
+    synchronized Result acquire(UUID playerId, boolean bypassCooldown, int cooldownSeconds, int globalPerMinute, int frames) {
+        if (frames < 1) throw new IllegalArgumentException("无效帧数");
         long now = clock.millis();
         long cutoff = now - 60_000L;
         while (!globalUploads.isEmpty() && globalUploads.peekFirst() <= cutoff) {
             globalUploads.removeFirst();
         }
-        if (globalUploads.size() >= globalPerMinute) {
+        if (frames > globalPerMinute - globalUploads.size()) {
             return new Result(false, "服务器已达到每分钟拍摄上限");
         }
         long last = lastByPlayer.getOrDefault(playerId, Long.MIN_VALUE / 2);
@@ -35,7 +40,7 @@ final class UploadRateLimiter {
             return new Result(false, "请等待 " + ((remaining + 999) / 1000) + " 秒后再次拍摄");
         }
         lastByPlayer.put(playerId, now);
-        globalUploads.addLast(now);
+        for (int i = 0; i < frames; i++) globalUploads.addLast(now);
         return new Result(true, "");
     }
 

@@ -6,6 +6,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OpticsTest {
+    @Test void studioLensesKeepFocalLengthsWithoutCroppingOutsideTheFrame() {
+        for (int mm : new int[]{24, 28, 40, 55, 70, 100}) {
+            var lens = Optics.dial(mm, Optics.Mode.AUTO, 2, 2, 0);
+            assertEquals(mm, Protocol.viewfinderMm(Protocol.viewfinder(mm)));
+            assertEquals(Math.min(700, (int) Math.round(700 * 35.0 / mm)), lens.crop(700));
+            var profile = new PhotoProfile(PhotoProfile.Lens.CLEAR, 0, 0, 0, false, lens);
+            assertEquals(profile, PhotoProfile.fromToken(profile.captureToken("test")));
+        }
+    }
+
     @Test void priorityModesBalanceLightUntilTheOtherDialHitsItsLimit() {
         assertEquals(0, Optics.dial(50, Optics.Mode.A, 1, 2, 1).stops());
         assertEquals(0, Optics.dial(50, Optics.Mode.S, 2, 3, 0).stops());

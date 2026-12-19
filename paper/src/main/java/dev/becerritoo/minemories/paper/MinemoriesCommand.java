@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** 处理状态查询、配置重载、封禁管理和已登记物品的发放，并提供命令补全。 */
 final class MinemoriesCommand implements CommandExecutor, TabCompleter {
-    private static final List<String> PLAYER = List.of("menu", "camera", "album", "info", "note", "shutter");
+    private static final List<String> PLAYER = List.of("menu", "camera", "album", "info", "note", "shutter", "studio", "consent");
     private static final List<String> ADMIN = List.of("status", "reload", "ban", "unban", "give");
     private final MinemoriesPlugin plugin;
 
@@ -35,6 +35,7 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
             if (sender.hasPermission("minemories.use")) {
                 sender.sendMessage("§f/minemories menu §7摄影中心  §f/minemories camera §7相机面板");
                 sender.sendMessage("§f/minemories album §7摄影相册  §f/minemories note <留言> §7照片题赠");
+                sender.sendMessage("§f/minemories studio §7摄影工作室  §f/minemories consent §7合影确认或撤回");
                 sender.sendMessage("§f/minemories shutter §7无线快门  §f/minemories info §7拍摄档案");
             }
             if (sender.hasPermission("minemories.admin")) sender.sendMessage("§f/minemories <status|reload|ban|unban|give>");
@@ -54,6 +55,8 @@ final class MinemoriesCommand implements CommandExecutor, TabCompleter {
                 case "camera" -> cameras.openPanel(player);
                 case "info" -> cameras.studio.details(player);
                 case "album" -> cameras.studio.album(player);
+                case "studio" -> cameras.studio.workshop(player);
+                case "consent" -> cameras.studio.respond(player);
                 case "shutter" -> cameras.studio.shutter(player);
                 case "note" -> cameras.dedicate(player, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
             }

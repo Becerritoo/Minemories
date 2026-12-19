@@ -28,8 +28,8 @@ public final class Viewfinder {
 
     private void paint(Minecraft client) {
         int mm = CameraAimController.focalLength();
-        int cw = Math.max(1, (int) Math.round(w * 35.0 / mm));
-        int ch = Math.max(1, (int) Math.round(h * 35.0 / mm));
+        int cw = Math.max(1, (int) Math.round(w * 35.0 / Math.max(35, mm)));
+        int ch = Math.max(1, (int) Math.round(h * 35.0 / Math.max(35, mm)));
         int aspect = CameraAimController.aspect();
         double ratio = switch (aspect) {
             case 0 -> MapPaletteCodec.PHOTO_WIDTH / (double) MapPaletteCodec.PHOTO_HEIGHT;

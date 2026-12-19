@@ -50,13 +50,13 @@ camera:
     enabled: true
     # 采样距离（方块，16–64），只读取已加载的区块。
     max-distance: 48
-    # 代拍队列上限（1–16），包括正在处理的一张。
+    # 代拍队列上限（1–16），包含当前任务；工作室的多帧序列占一个队列位置。
     max-queue: 4
     # 代拍图像输出的放大倍数（1–8），放大后仍受图片尺寸限制。
     discord-upscale: 4
     # 在代拍画面中绘制实体轮廓。
     render-entities: true
-    # 代拍没有客户端预览，启用后在有可用目的地时自动发布到 Discord。
+    # 普通代拍没有客户端预览，启用后在有可用目的地时自动发布到 Discord。工作室和三脚架合影除外。
     publish-to-discord: true
     # 另发一张 Instax 风格的 Minecraft 地图；也影响客户端实体相机的打印。
     give-map: true

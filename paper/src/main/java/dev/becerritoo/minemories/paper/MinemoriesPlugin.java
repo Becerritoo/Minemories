@@ -339,7 +339,12 @@ public final class MinemoriesPlugin extends JavaPlugin implements PluginMessageL
             player.sendMessage("§e服务端代拍暂不可用。");
             return;
         }
-        serverCapture.request(player, camera, profile, anchor, stand);
+        serverCapture.request(player, camera, profile, anchor, stand, null, 0);
+    }
+
+    void requestStudio(Player player, CameraStore.CameraRecord camera, PhotoProfile profile, StudioMode mode, int power) {
+        if (serverCapture == null) player.sendMessage("§e服务端代拍暂不可用。");
+        else serverCapture.request(player, camera, profile, null, null, mode, power);
     }
 
     boolean isAuthenticated(Player player) {

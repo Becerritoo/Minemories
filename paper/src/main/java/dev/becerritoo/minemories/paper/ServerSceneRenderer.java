@@ -21,6 +21,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /** 将已加载区块和实体的快照渲染成近似场景，不读取客户端帧缓冲。 */
 final class ServerSceneRenderer {
@@ -34,7 +36,7 @@ final class ServerSceneRenderer {
     }
 
     /** 在主线程复制拍摄范围内已加载的区块和实体信息。 */
-    static Scene capture(Player player, Settings settings, org.bukkit.Location anchor) {
+    static Scene capture(Player player, Settings settings, org.bukkit.Location anchor, Set<UUID> guests) {
         World world = player.getWorld();
         var eye = anchor == null ? player.getEyeLocation() : anchor;
         Vector forward = eye.getDirection().normalize();
@@ -66,7 +68,9 @@ final class ServerSceneRenderer {
             for (Entity entity : world.getNearbyEntities(area)) {
                 if ((entity == player && anchor == null) || (entity != player && !player.canSee(entity))
                         || (entity instanceof Player subject && (subject.isInvisible()
+                        || (anchor != null && entity != player && !guests.contains(subject.getUniqueId()))
                         || subject.getGameMode() == org.bukkit.GameMode.SPECTATOR))
+                        || entity.getType() == EntityType.INTERACTION || entity instanceof org.bukkit.entity.Display
                         || entity.getType() == EntityType.ITEM
                         || entity.getType() == EntityType.EXPERIENCE_ORB) {
                     continue;
@@ -93,6 +97,28 @@ final class ServerSceneRenderer {
     }
 
     static Rendered render(Scene scene, PhotoProfile profile) {
+        return develop(frame(scene, profile, List.of()), profile);
+    }
+
+    record Light(Vec position, Vec axis, double cone, double power) {
+        double contribution(Vec point) {
+            Vec delta = point.add(position.multiply(-1));
+            double align = axis.dot(delta.normalize());
+            double beam = Math.max(0, (align - cone) / (1 - cone));
+            return power * beam * beam / (1 + delta.dot(delta) / 9);
+        }
+    }
+
+    static int illuminate(int rgb, double power) {
+        int result = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int value = (rgb >> shift) & 255;
+            result |= clamp((int) Math.round(value + (value + 24) * power)) << shift;
+        }
+        return result;
+    }
+
+    static BufferedImage frame(Scene scene, PhotoProfile profile, List<Light> lights) {
         BufferedImage photograph = new BufferedImage(IMAGE_WIDTH, IMAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
         double[] depth = new double[IMAGE_WIDTH * IMAGE_HEIGHT];
         double tanVertical = Math.tan(Math.toRadians(70.0 / 2.0)) / profile.optics().zoom();
@@ -118,7 +144,25 @@ final class ServerSceneRenderer {
         }
         accentTerrainEdges(photograph, depth);
         drawEntities(scene, photograph, depth, tanHorizontal, tanVertical);
+        if (!lights.isEmpty()) {
+            Vec eye = new Vec(scene.x(), scene.y(), scene.z());
+            for (int y = 0; y < IMAGE_HEIGHT; y++) for (int x = 0; x < IMAGE_WIDTH; x++) {
+                double range = depth[y * IMAGE_WIDTH + x];
+                if (!Double.isFinite(range)) continue;
+                double dx = (2 * (x + 0.5) / IMAGE_WIDTH - 1) * tanHorizontal;
+                double dy = (1 - 2 * (y + 0.5) / IMAGE_HEIGHT) * tanVertical;
+                Vec ray = scene.forward().add(scene.right().multiply(dx)).add(scene.up().multiply(dy)).normalize();
+                Vec point = eye.add(ray.multiply(range));
+                double power = 0;
+                for (Light light : lights) power += light.contribution(point);
+                photograph.setRGB(x, y, illuminate(photograph.getRGB(x, y), power));
+            }
+        }
         profile.optics().focus(photograph, depth, profile.settings());
+        return photograph;
+    }
+
+    static Rendered develop(BufferedImage photograph, PhotoProfile profile) {
         profile.develop(photograph);
 
         BufferedImage instax = new BufferedImage(MAP_SIZE, MAP_SIZE, BufferedImage.TYPE_INT_RGB);

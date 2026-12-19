@@ -30,7 +30,7 @@ public final class Protocol {
     public static int viewfinderMm(byte[] payload) {
         if (payload.length != 3 || payload[0] != VERSION || payload[1] != VIEWFINDER) return 35;
         int mm = Byte.toUnsignedInt(payload[2]);
-        return mm == 50 || mm == 85 || mm == 135 || mm == 200 ? mm : 35;
+        return Optics.supported(mm) ? mm : 35;
     }
 
     // 独立消息，旧客户端仍能收到原始三字节焦距。固定占位符不是拍摄凭证。

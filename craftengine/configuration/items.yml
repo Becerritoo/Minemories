@@ -206,3 +206,119 @@ items:
       item_name: '<!i><gold>白平衡'
       components:
         minecraft:max_stack_size: 1
+
+  minemories:prime_24:
+    material: flint
+    item_model: minemories:prime_24
+    data:
+      item_name: '<!i><gold>24mm · 广角'
+      components:
+        minecraft:max_stack_size: 1
+
+  minemories:prime_100:
+    material: flint
+    item_model: minemories:prime_100
+    data:
+      item_name: '<!i><gold>100mm · 微距'
+      components:
+        minecraft:max_stack_size: 1
+
+  minemories:studio_zoom:
+    material: flint
+    item_model: minemories:studio_zoom
+    data:
+      item_name: '<!i><gold>28–70mm · 变焦'
+      components:
+        minecraft:max_stack_size: 1
+
+  minemories:studio_softbox:
+    material: flint
+    item_model: minemories:studio_softbox
+    data:
+      item_name: '<!i><gold>柔光箱'
+      lore:
+        - '<!i><gray>放置后使用 · 旋转布光 · 工作室与三脚架'
+      components:
+        minecraft:max_stack_size: 1
+    behavior:
+      type: furniture_item
+      furniture: minemories:studio_softbox
+      rules:
+        ground:
+          rotation: any
+          alignment: any
+
+  minemories:studio_spot:
+    material: flint
+    item_model: minemories:studio_spot
+    data:
+      item_name: '<!i><gold>聚光灯'
+      lore:
+        - '<!i><gray>放置后使用 · 旋转布光 · 工作室与三脚架'
+      components:
+        minecraft:max_stack_size: 1
+    behavior:
+      type: furniture_item
+      furniture: minemories:studio_spot
+      rules:
+        ground:
+          rotation: any
+          alignment: any
+
+  minemories:studio_reflector:
+    material: flint
+    item_model: minemories:studio_reflector
+    data:
+      item_name: '<!i><gold>反光板'
+      lore:
+        - '<!i><gray>放置后使用 · 旋转布光 · 工作室与三脚架'
+      components:
+        minecraft:max_stack_size: 1
+    behavior:
+      type: furniture_item
+      furniture: minemories:studio_reflector
+      rules:
+        ground:
+          rotation: any
+          alignment: any
+
+  minemories:studio_flash:
+    material: flint
+    item_model: minemories:studio_flash
+    data:
+      item_name: '<!i><gold>机顶闪光灯'
+      components:
+        minecraft:max_stack_size: 1
+
+  minemories:studio_wall:
+    material: flint
+    item_model: minemories:studio_wall
+    data:
+      item_name: '<!i><gold>作品墙 · 展览台'
+      lore:
+        - '<!i><gray>放置后使用 · 展示框作品目录'
+      components:
+        minecraft:max_stack_size: 1
+    behavior:
+      type: furniture_item
+      furniture: minemories:studio_wall
+      rules:
+        ground:
+          rotation: any
+          alignment: any
+
+  minemories:studio_back:
+    material: flint
+    item_model: minemories:studio_back
+    data:
+      item_name: '<!i><gold>GC · 机背'
+      components:
+        minecraft:max_stack_size: 1
+
+  minemories:studio_drive:
+    material: flint
+    item_model: minemories:studio_drive
+    data:
+      item_name: '<!i><gold>GC · 工作室快门'
+      components:
+        minecraft:max_stack_size: 1

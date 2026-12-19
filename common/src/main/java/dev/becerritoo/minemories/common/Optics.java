@@ -10,9 +10,16 @@ public record Optics(int mm, Mode mode, int aperture, int shutter, int iso) {
     public static final Optics STANDARD = new Optics(35, Mode.AUTO, 2, 2, 0);
 
     public Optics {
-        if ((mm != 35 && mm != 50 && mm != 85 && mm != 135 && mm != 200) || mode == null
+        if (!supported(mm) || mode == null
                 || aperture < 0 || aperture >= STOPS.length || shutter < 0 || shutter >= SPEEDS.length
                 || iso < 0 || iso > 6) throw new IllegalArgumentException("无效镜头或曝光档位");
+    }
+
+    public static boolean supported(int mm) {
+        return switch (mm) {
+            case 24, 28, 35, 40, 50, 55, 70, 85, 100, 135, 200 -> true;
+            default -> false;
+        };
     }
 
     public double zoom() { return mm / 35.0; }
@@ -34,7 +41,7 @@ public record Optics(int mm, Mode mode, int aperture, int shutter, int iso) {
         };
     }
 
-    public int crop(int size) { return Math.max(1, (int) Math.round(size / zoom())); }
+    public int crop(int size) { return Math.max(1, (int) Math.round(size / Math.max(1, zoom()))); }
 
     /** 代拍具有真实射线深度；取中心 5×5 的中值对焦，避免单像素跳焦。 */
     public void focus(BufferedImage image, double[] depth) {
@@ -48,13 +55,14 @@ public record Optics(int mm, Mode mode, int aperture, int shutter, int iso) {
         for (int n = 0; n < 25; n++) center[n] = depth[(h / 2 - 2 + n / 5) * w + w / 2 - 2 + n % 5];
         java.util.Arrays.sort(center);
         double target = settings.focus() == CaptureSettings.Focus.AFC ? center[12] : settings.meters();
-        double focus = 1 / Math.max(0.5, target);
+        double nearest = mm == 100 ? 0.2 : 0.5;
+        double focus = 1 / Math.max(nearest, target);
         double strength = 10 * zoom() / Math.pow(2, aperture / 2.0);
         int[] src = image.getRGB(0, 0, w, h, null, 0, w);
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             int index = y * w + x;
             double distance = depth[index];
-            int radius = Math.min(4, (int) Math.round(strength * Math.abs(1 / Math.max(0.5, distance) - focus)));
+            int radius = Math.min(4, (int) Math.round(strength * Math.abs(1 / Math.max(nearest, distance) - focus)));
             if (radius == 0) continue;
             int r = 0, g = 0, b = 0, count = 0;
             for (int j = -radius; j <= radius; j++) for (int i = -radius; i <= radius; i++) {

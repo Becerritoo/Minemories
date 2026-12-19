@@ -9,7 +9,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import org.lwjgl.glfw.GLFW;
 
 /** 在客户端 tick 开始时读取攻击键；一次连续瞄准只发送一次快门请求。 */
 public final class CameraAimController {
@@ -23,6 +22,8 @@ public final class CameraAimController {
     private static double distance;
     private static volatile Protocol.DialState dialState;
     private static final Protocol.Dial[] DIALS = Protocol.Dial.values();
+    // KeyEvent.key() 提供窗口键码，三个加载器的共享源码不直接依赖 GLFW。
+    private static final int KEY_RIGHT = 262, KEY_LEFT = 263, KEY_DOWN = 264, KEY_UP = 265;
     private static int selected;
     private static boolean editing;
 
@@ -63,10 +64,10 @@ public final class CameraAimController {
         }
         if (editing) {
             switch (key) {
-                case GLFW.GLFW_KEY_UP -> selected = Math.floorMod(selected - 1, DIALS.length);
-                case GLFW.GLFW_KEY_DOWN -> selected = (selected + 1) % DIALS.length;
-                case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> NetworkBridge.cameraControl(
-                        Protocol.encodeDial(dial(0), key == GLFW.GLFW_KEY_RIGHT ? 1 : -1));
+                case KEY_UP -> selected = Math.floorMod(selected - 1, DIALS.length);
+                case KEY_DOWN -> selected = (selected + 1) % DIALS.length;
+                case KEY_LEFT, KEY_RIGHT -> NetworkBridge.cameraControl(
+                        Protocol.encodeDial(dial(0), key == KEY_RIGHT ? 1 : -1));
                 case 'V' -> display = (display + 1) % 2;
                 default -> { return false; }
             }

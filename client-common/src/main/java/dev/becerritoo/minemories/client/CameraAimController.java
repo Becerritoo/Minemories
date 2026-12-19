@@ -9,6 +9,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
 
 /** 在客户端 tick 开始时读取攻击键；一次连续瞄准只发送一次快门请求。 */
 public final class CameraAimController {
@@ -20,6 +21,15 @@ public final class CameraAimController {
     private static volatile boolean metering;
     private static int display, grid, aspect;
     private static double distance;
+    private static volatile Protocol.DialState dialState;
+    private static final Protocol.Dial[] DIALS = Protocol.Dial.values();
+    private static int selected;
+    private static boolean editing;
+
+    public static void setDialState(Protocol.DialState value) { dialState = value; }
+    static Protocol.DialState dialState() { return dialState; }
+    static boolean editing() { return editing; }
+    static Protocol.Dial dial(int offset) { return DIALS[Math.floorMod(selected + offset, DIALS.length)]; }
 
     public static void setFocalLength(int mm) { focalLength = mm; status = null; }
     public static void setStatus(Protocol.CameraStatus value) {
@@ -39,7 +49,29 @@ public final class CameraAimController {
     }
 
     public static boolean key(Minecraft client, int key) {
+        if (key == 'R' && client.player != null && client.gui.screen() == null && !client.player.isUsingItem()
+                && isCamera(client.player.getMainHandItem())) {
+            return NetworkBridge.cameraControl(new byte[]{Protocol.VERSION, Protocol.CAMERA_PANEL});
+        }
         if (!visible(client)) return false;
+        if (key == 'R' && status != null && dialState != null) {
+            if (NetworkBridge.cameraControl(Protocol.encodeEdit(!editing))) {
+                editing = !editing;
+                if (editing && display == 2) display = 0;
+            }
+            return true;
+        }
+        if (editing) {
+            switch (key) {
+                case GLFW.GLFW_KEY_UP -> selected = Math.floorMod(selected - 1, DIALS.length);
+                case GLFW.GLFW_KEY_DOWN -> selected = (selected + 1) % DIALS.length;
+                case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> NetworkBridge.cameraControl(
+                        Protocol.encodeDial(dial(0), key == GLFW.GLFW_KEY_RIGHT ? 1 : -1));
+                case 'V' -> display = (display + 1) % 2;
+                default -> { return false; }
+            }
+            return true;
+        }
         switch (key) {
             case 'V' -> display = (display + 1) % 3;
             case 'G' -> grid = (grid + 1) % 4;
@@ -92,6 +124,8 @@ public final class CameraAimController {
 
     public static void reset() {
         metering = false;
+        editing = false;
+        dialState = null;
         status = null;
         distance = 0;
         focalLength = 35;
